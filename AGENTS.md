@@ -71,6 +71,7 @@ closer to what you are writing, copy that one.
 - A feature definition is camelCase with the feature as prefix, such as `coreSettings`.
 - Spell names out. The exceptions are `trx`, `ctx`, `col`, `eb`, `oc`, `fn` and a single letter in a one-line callback.
 - Do not alias imports or builders.
+- Select a single column by its name, as in `.select("id")`.
 - Do not keep code for a case that cannot happen.
 - Separate the guards, the work and the final log and return of a function with blank lines.
 
@@ -127,6 +128,7 @@ A function starts with a verb. A function that only builds a value can take its 
   The scopes are all, own and public.
 - Declare permissions in `shared/rbac.ts` as `<Feature>Permissions` and `<Feature>RolePermissions`.
 - Members keep to their own rows, auditors only add `read:all` and `list:all`, and personal data has no `:all` holder.
+- List the `:all` permission before the `:own` one.
 
 ## Server
 
@@ -136,6 +138,9 @@ A function starts with a verb. A function that only builds a value can take its 
   `listAccess`. Any other is a verb with what it acts on, such as `archiveItems`.
 - A procedure is `authorizedProcedure([permissions])`, or `protectedProcedure` or `publicProcedure` when no permission
   applies. It has a `z.object()` input when it takes any and an `async ({ ctx, input })` handler.
+- Do not decide access in a procedure. Narrow the rows with `withResourceTransaction()` and select the condition of the
+  policy for a flag such as `canEdit`. A filter that only makes a list faster comes from Core, as
+  `resourceAccessFilter()` does.
 - Inside its transaction a procedure queries, handles the missing row, then logs and returns.
 - Keep HTTP calls and storage I/O outside transactions, unless a row lock has to cover a read.
 
@@ -195,6 +200,7 @@ A function starts with a verb. A function that only builds a value can take its 
 - Components in `ui/` leave the directory out, and the modals of a resource page use the prefix of the page.
 - Copy the wording of the reference locale, such as `"Failed to create group"` and
   `'Are you sure you want to delete the group "{name}"?'`.
+- A message of one sentence has no final period.
 
 ## Tests
 
@@ -202,5 +208,6 @@ A function starts with a verb. A function that only builds a value can take its 
 - Use the helpers of `features/core/tests/unit/helpers/db.ts`.
 - A feature with tables has `rbac` and `routers` tests, plus an `rls` test when it writes its own policies.
 - Each policy has a case that it allows and a case that it denies.
+- Name the error that a test expects, such as `/row-level security/` for a policy that denies.
 - Integration tests use `test.describe()` and locators by role or label, scoped to the dialog they act on.
 - Repeated steps of integration tests go in a helper module next to the specs.
