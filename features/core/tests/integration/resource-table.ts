@@ -10,3 +10,7 @@ export const filterByName = async (page: Page, name: string): Promise<void> => {
   await search.press("Escape");
   await expect(search).toBeHidden();
 };
+
+export const openRowActions = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Actions" }).click();
+};

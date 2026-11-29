@@ -63,7 +63,7 @@ const tableColumns = computed<TableColumn<R>[]>(() => [
   },
 ]);
 
-// The server sorts the rows. The table uses this state for its sort indicator
+// The table only shows this state in its sort indicator and leaves the sorting to the server
 const sorting = computed(() => {
   const { orderBy, order } = props.table.query.value;
   return orderBy ? [{ id: orderBy, desc: order === "desc" }] : [];
@@ -73,6 +73,11 @@ const filtered = computed(() => Boolean(props.table.query.value.search?.length))
 
 // The table needs a remount to translate its headers and cells after a locale change
 const tableKey = computed(() => i18n.locale.value);
+
+// An open menu stays with its row when the table reloads
+const getRowId = (row: R): string => {
+  return row.id;
+};
 
 const rowActions = (row: R): DropdownMenuItem[] => {
   const actions: DropdownMenuItem[] = [];
@@ -131,6 +136,7 @@ useInfiniteScroll(
     ref="tableComponent"
     sticky
     :sorting="sorting"
+    :get-row-id="getRowId"
     :columns="tableColumns"
     :data="table.rows.value"
     :virtualize="virtualize"

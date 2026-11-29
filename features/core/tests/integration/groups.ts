@@ -1,6 +1,8 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
+import { openRowActions } from "#layers/core/tests/integration/resource-table";
+
 export const createGroup = async (page: Page, name: string): Promise<void> => {
   await page.getByRole("button", { name: "Create" }).click();
 
@@ -16,6 +18,6 @@ export const insertGroup = async (request: APIRequestContext, name: string): Pro
 };
 
 export const openGroupEditor = async (page: Page, name: string): Promise<void> => {
-  await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Actions" }).click();
+  await openRowActions(page, name);
   await page.getByRole("menuitem", { name: "Edit" }).click();
 };
