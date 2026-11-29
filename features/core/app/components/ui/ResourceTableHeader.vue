@@ -27,6 +27,15 @@ const filter = computed(() => (props.query.searchBy === props.column.id ? props.
 const filtered = computed(() => Boolean(filter.value?.length));
 const filterValues = computed(() => (Array.isArray(filter.value) ? filter.value : []));
 const filterText = computed(() => (typeof filter.value === "string" ? filter.value : ""));
+const filterItems = computed(() => {
+  if (!props.column.filterable) {
+    return [];
+  }
+
+  const { items = [], labelFn, iconFn } = props.column;
+
+  return items.map((value) => ({ value, label: labelFn?.(value) ?? value, icon: iconFn?.(value) }));
+});
 
 const onFilterEnter = (event: KeyboardEvent): void => {
   // Enter can confirm an IME composition before the filter text is ready
@@ -70,6 +79,8 @@ const onFilterEnter = (event: KeyboardEvent): void => {
           color="neutral"
           variant="ghost"
           icon="i-lucide-search"
+          :icon-fn="column.iconFn"
+          :label-fn="column.labelFn"
           :model-value="filterValues"
           :search-fn="column.searchFn"
           :aria-label="$t('components.resourceTable.search')"
@@ -81,7 +92,8 @@ const onFilterEnter = (event: KeyboardEvent): void => {
           class="w-64"
           color="neutral"
           variant="ghost"
-          :items="column.items"
+          value-key="value"
+          :items="filterItems"
           :search-input="false"
           icon="i-lucide-search"
           :model-value="filterValues"

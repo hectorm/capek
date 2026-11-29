@@ -16,6 +16,9 @@ interface ResourceTableFilter {
   items?: string[];
   // Searchable choices for columns with too many values to list
   searchFn?: (search?: string) => Promise<string[]>;
+  // The choices show a label and an icon in place of their values
+  labelFn?: (value: string) => string;
+  iconFn?: (value: string) => string | undefined;
 }
 
 // Sortable and filterable column IDs must be valid orderBy and searchBy keys, respectively
