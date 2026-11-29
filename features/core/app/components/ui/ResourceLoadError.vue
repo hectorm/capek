@@ -7,7 +7,14 @@ const emit = defineEmits<{ cancel: [] }>();
 <template>
   <div class="flex flex-col gap-4">
     <p role="alert" class="text-sm text-error">{{ $t("components.resource.loadError") }}</p>
-    <UButton color="neutral" class="self-end" variant="subtle" @click="emit('cancel')">
+    <UButton
+      type="button"
+      color="neutral"
+      class="self-end"
+      variant="subtle"
+      icon="i-lucide-ban"
+      @click="emit('cancel')"
+    >
       {{ $t("components.resource.cancel") }}
     </UButton>
   </div>
