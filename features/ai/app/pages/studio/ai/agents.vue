@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useNuxtApp } from "nuxt/app";
+import { useI18n } from "vue-i18n";
 
 import UBadge from "@nuxt/ui/components/Badge.vue";
 import { useOverlay } from "@nuxt/ui/composables/useOverlay";
@@ -22,10 +23,15 @@ type SearchOutput = RouterOutputs["ai"]["agent"]["search"];
 
 type Agent = SearchOutput["agents"][number];
 
+const i18n = useI18n();
 const overlay = useOverlay();
 const { $trpc } = useNuxtApp();
 const { can, canAny } = usePermissions();
 const agentStore = useAgentStore();
+
+const getTypeLabel = (type: string): string => {
+  return i18n.t(`ai.pages.studio.agents.form.type.${type}`);
+};
 
 const table = await useResourceTable({
   key: "ai.agent.search",
@@ -53,6 +59,7 @@ const columns: ResourceTableColumn<SearchInput>[] = [
     sortable: true,
     filterable: true,
     items: ["triage", "specialist"],
+    labelFn: getTypeLabel,
     class: { th: "w-0 min-w-25", td: "w-0" },
   },
   {
@@ -135,7 +142,11 @@ definePageMeta({
     @update="(row) => void handleUpsertModal(row.id)"
   >
     <template #type-cell="{ row }">
-      <UBadge :label="row.type" variant="outline" :color="row.type === 'triage' ? 'primary' : 'neutral'" />
+      <UBadge
+        variant="outline"
+        :label="getTypeLabel(row.type)"
+        :color="row.type === 'triage' ? 'primary' : 'neutral'"
+      />
     </template>
   </ResourceTable>
 </template>
