@@ -1,5 +1,5 @@
-import { version as echartsGlVersion } from "echarts-gl/package.json";
-import { version as echartsVersion } from "echarts/package.json";
+import echartsGlPackage from "echarts-gl/package.json";
+import echartsPackage from "echarts/package.json";
 import { createError, defineEventHandler, getRouterParam, handleCacheHeaders, setResponseHeader } from "h3";
 import { useStorage } from "nitropack/runtime/storage";
 
@@ -12,7 +12,7 @@ const LIBRARIES = new Map<string, FrameLibrary>([
   [
     "echarts",
     {
-      version: `${echartsVersion}-${echartsGlVersion}`,
+      version: `${echartsPackage.version}-${echartsGlPackage.version}`,
       files: [
         { storage: "assets:echarts", key: "echarts.min.js" },
         { storage: "assets:echarts-gl", key: "echarts-gl.min.js" },

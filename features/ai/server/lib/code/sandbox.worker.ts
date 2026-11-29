@@ -173,9 +173,9 @@ const setupConsoleAPI = (context: QuickJSAsyncContext, scope: Scope): void => {
           if (consoleChars >= MAX_CONSOLE_CHARS) {
             break;
           }
-          const arg = marshallFromQuickJS(context, handle);
-          consoleChars += formatConsoleLog({ level, args: [arg] }).length;
-          log.args.push(arg);
+          const argument = marshallFromQuickJS(context, handle);
+          consoleChars += formatConsoleLog({ level, args: [argument] }).length;
+          log.args.push(argument);
         }
         consoleLogs.push(log);
       }),
@@ -386,8 +386,9 @@ const setupHostCall = (
       if (pendingHostCallChars > input.maxMemoryBytes) {
         throw new Error("Too many calls are waiting for an answer");
       }
+
       const args = handles.slice(0, MAX_HOST_CALL_ARGS).map((handle) => context.getString(handle));
-      const chars = args.reduce((total, arg) => total + arg.length, 0);
+      const chars = args.reduce((total, argument) => total + argument.length, 0);
       pendingHostCallChars += chars;
 
       const deferred = context.newPromise();

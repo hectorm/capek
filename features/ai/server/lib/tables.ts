@@ -103,7 +103,7 @@ export const attachTables = async (db: Kysely<Database>, tables: ChatTablePart[]
 
 export const loadTable = async (id: string, user: AuthUser): Promise<string | undefined> => {
   const row = await withResourceTransaction(user, ChatResource.type, "read", (trx) => {
-    return trx.selectFrom("aiChatTables").select(["data"]).where("id", "=", id).executeTakeFirst();
+    return trx.selectFrom("aiChatTables").select("data").where("id", "=", id).executeTakeFirst();
   });
 
   if (!row) {

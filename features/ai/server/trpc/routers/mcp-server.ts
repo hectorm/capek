@@ -38,8 +38,8 @@ type WithRedactedHeaders<T> = Omit<T, "headers"> & {
 const redactSecrets = <T extends { headers: string }>(mcpServer: T): WithRedactedHeaders<T> => {
   return {
     ...mcpServer,
-    headers: decryptMcpServerHeaders(mcpServer.headers).map((h) => ({
-      name: h.name,
+    headers: decryptMcpServerHeaders(mcpServer.headers).map((header) => ({
+      name: header.name,
       value: HTTP_REDACTED_VALUE,
     })),
   };
@@ -249,7 +249,7 @@ export const mcpServerRouter = createTRPCRouter({
           const deleted = await trx
             .deleteFrom("aiMcpServers")
             .where("id", "=", input.id)
-            .returning(["id"])
+            .returning("id")
             .executeTakeFirst();
 
           if (!deleted) {

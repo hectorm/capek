@@ -30,9 +30,9 @@ const compareTexts: CellComparer = (a, b) => collator.compare(cellText(a), cellT
 
 const compareNumbers: CellComparer = (a, b) => Number(a) - Number(b) || compareTexts(a, b);
 
-const compareTimes: CellComparer = (a, b) => {
-  const time = cellText(a);
-  const otherTime = cellText(b);
+const compareTimes: CellComparer = (left, right) => {
+  const time = cellText(left);
+  const otherTime = cellText(right);
   if (time === otherTime) {
     return 0;
   }
@@ -45,10 +45,12 @@ const cellComparers: Record<CellKind, CellComparer> = {
   text: compareTexts,
 };
 
-export const compareCells: CellComparer = (a, b) => {
-  const kind = cellKind(a);
-  const otherKind = cellKind(b);
-  return kind === otherKind ? cellComparers[kind](a, b) : CELL_KINDS.indexOf(kind) - CELL_KINDS.indexOf(otherKind);
+export const compareCells: CellComparer = (left, right) => {
+  const kind = cellKind(left);
+  const otherKind = cellKind(right);
+  return kind === otherKind
+    ? cellComparers[kind](left, right)
+    : CELL_KINDS.indexOf(kind) - CELL_KINDS.indexOf(otherKind);
 };
 
 const toField = (value: unknown): string => {

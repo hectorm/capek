@@ -9,8 +9,6 @@ export const ChartPartSchema = z.object({
   option: z.record(z.string(), z.unknown()),
 });
 
-export type ChartPart = z.infer<typeof ChartPartSchema>;
-
 export const TablePartSchema = z.object({
   type: z.literal("table"),
   name: z.string(),

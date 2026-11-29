@@ -28,7 +28,7 @@ import { HTTP_REDACTED_VALUE, HttpHeadersSchema, HttpUrlSchema } from "#layers/c
 import AccessFields from "#layers/core/app/components/ui/AccessFields.vue";
 import ResourceLoadError from "#layers/core/app/components/ui/ResourceLoadError.vue";
 
-type LlmProviderGetOutput = RouterOutputs["ai"]["llmProvider"]["read"];
+type LlmProviderReadOutput = RouterOutputs["ai"]["llmProvider"]["read"];
 type LlmProviderCreateInput = RouterInputs["ai"]["llmProvider"]["create"];
 type LlmProviderUpdateInput = RouterInputs["ai"]["llmProvider"]["update"];
 type LlmProviderCreateOrUpdateInput = LlmProviderCreateInput | LlmProviderUpdateInput;
@@ -38,7 +38,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  close: [{ llmProvider: LlmProviderGetOutput | null }];
+  close: [{ llmProvider: LlmProviderReadOutput | null }];
 }>();
 
 const i18n = useI18n();
@@ -84,6 +84,7 @@ const schema = z
     if (!llmProvider || data.apiUrl === llmProvider.apiUrl) {
       return;
     }
+
     const message = i18n.t("errors.secretRequired");
     if (data.apiKey === HTTP_REDACTED_VALUE) {
       ctx.addIssue({ code: "custom", path: ["apiKey"], message });

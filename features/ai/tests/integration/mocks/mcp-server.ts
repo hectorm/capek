@@ -35,8 +35,8 @@ export class MockMCPServer {
 
   public async start(): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.server = http.createServer((req, res) => {
-        this.handleRequest(req, res);
+      this.server = http.createServer((incoming, outgoing) => {
+        this.handleRequest(incoming, outgoing);
       });
 
       this.server.on("error", reject);
@@ -60,50 +60,50 @@ export class MockMCPServer {
     });
   }
 
-  private handleRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (req.url === "/mcp") {
-      this.handleMCP(req, res);
+  private handleRequest(incoming: http.IncomingMessage, outgoing: http.ServerResponse): void {
+    if (incoming.url === "/mcp") {
+      this.handleMCP(incoming, outgoing);
     } else {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Not found" }));
+      outgoing.writeHead(404, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ error: "Not found" }));
     }
   }
 
-  private handleMCP(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (req.method === "DELETE") {
-      const sessionId = req.headers["mcp-session-id"] as string | undefined;
+  private handleMCP(incoming: http.IncomingMessage, outgoing: http.ServerResponse): void {
+    if (incoming.method === "DELETE") {
+      const sessionId = incoming.headers["mcp-session-id"] as string | undefined;
       if (sessionId) {
         this.sessions.delete(sessionId);
       }
-      res.writeHead(200);
-      res.end();
+      outgoing.writeHead(200);
+      outgoing.end();
       return;
     }
 
-    if (req.method !== "POST") {
-      res.writeHead(405, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
+    if (incoming.method !== "POST") {
+      outgoing.writeHead(405, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ error: "Method not allowed" }));
       return;
     }
 
     let body = "";
 
-    req.on("data", (chunk: Buffer) => {
+    incoming.on("data", (chunk: Buffer) => {
       body += chunk.toString();
     });
 
-    req.on("end", () => {
-      this.handleJSONRPC(body, req, res);
+    incoming.on("end", () => {
+      this.handleJSONRPC(body, incoming, outgoing);
     });
   }
 
-  private handleJSONRPC(body: string, req: http.IncomingMessage, res: http.ServerResponse): void {
+  private handleJSONRPC(body: string, incoming: http.IncomingMessage, outgoing: http.ServerResponse): void {
     let request: JSONRPCRequest;
     try {
       request = JSON.parse(body) as JSONRPCRequest;
     } catch {
-      res.writeHead(400, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" } }));
+      outgoing.writeHead(400, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" } }));
       return;
     }
 
@@ -111,12 +111,12 @@ export class MockMCPServer {
     if (this.modern && meta?.["io.modelcontextprotocol/protocolVersion"] !== undefined) {
       const { result, ...reply } =
         request.method === "server/discover" ? this.handleDiscover(request) : this.processMethod(request);
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(result ? { ...reply, result: { resultType: "complete", ...result } } : reply));
+      outgoing.writeHead(200, { "Content-Type": "application/json" });
+      outgoing.end(JSON.stringify(result ? { ...reply, result: { resultType: "complete", ...result } } : reply));
       return;
     }
 
-    let sessionId = req.headers["mcp-session-id"] as string | undefined;
+    let sessionId = incoming.headers["mcp-session-id"] as string | undefined;
 
     if (request.method === "initialize") {
       this.sessionCounter++;
@@ -125,8 +125,8 @@ export class MockMCPServer {
     }
 
     if (request.method !== "initialize" && sessionId && !this.sessions.has(sessionId)) {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(
+      outgoing.writeHead(404, { "Content-Type": "application/json" });
+      outgoing.end(
         JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32000, message: "Session not found" } }),
       );
       return;
@@ -142,8 +142,8 @@ export class MockMCPServer {
       headers["Mcp-Session-Id"] = sessionId;
     }
 
-    res.writeHead(200, headers);
-    res.end(JSON.stringify(response));
+    outgoing.writeHead(200, headers);
+    outgoing.end(JSON.stringify(response));
   }
 
   private processMethod(request: JSONRPCRequest): JSONRPCResponse {

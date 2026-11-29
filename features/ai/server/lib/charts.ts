@@ -1,4 +1,5 @@
 import { defineToolProvider } from "#layers/ai/server/lib/tools/define";
+import { isRecord } from "#layers/core/shared/types";
 
 export const AI_CHART_TOOL = "ai_chart";
 
@@ -9,18 +10,14 @@ const MAP_SERIES = ["map", "map3D"];
 
 const FUNCTION_PATTERN = /^\s*(function\b[^(]*\(|\([^)]*\)\s*=>|\w+\s*=>)/;
 
-const isObject = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-};
-
 const isSeries = (value: unknown): value is Record<string, unknown> & { type: string } => {
-  return isObject(value) && typeof value.type === "string";
+  return isRecord(value) && typeof value.type === "string";
 };
 
 const checkFormatter = (path: string, key: string, formatter: unknown, tooltip: boolean): void => {
   const isValueFormatter = key === "valueFormatter";
 
-  if (isObject(formatter)) {
+  if (isRecord(formatter)) {
     if (TIME_FORMATTER_LEVELS.some((level) => level in formatter)) {
       return;
     }
@@ -54,7 +51,7 @@ const checkFormatters = (value: unknown, path: string, parent: string): void => 
     value.forEach((item, index) => {
       checkFormatters(item, `${path}[${String(index)}]`, parent);
     });
-  } else if (isObject(value)) {
+  } else if (isRecord(value)) {
     for (const [key, item] of Object.entries(value)) {
       const itemPath = path ? `${path}.${key}` : key;
       if (key === "formatter" || key === "valueFormatter") {
@@ -113,7 +110,7 @@ export const aiChartsToolProvider = defineToolProvider({
             if (typeof name !== "string" || !name.trim()) {
               throw new Error("Missing required 'name' field");
             }
-            if (!isObject(option)) {
+            if (!isRecord(option)) {
               throw new Error("Missing required 'option' field");
             }
 

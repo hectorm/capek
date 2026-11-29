@@ -45,8 +45,8 @@ export class MockLLMChatCompletionsServer {
 
   public async start(): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.server = http.createServer((req, res) => {
-        this.handleRequest(req, res);
+      this.server = http.createServer((incoming, outgoing) => {
+        this.handleRequest(incoming, outgoing);
       });
 
       this.server.on("error", reject);
@@ -71,29 +71,29 @@ export class MockLLMChatCompletionsServer {
     });
   }
 
-  private handleRequest(req: http.IncomingMessage, res: http.ServerResponse): void {
+  private handleRequest(incoming: http.IncomingMessage, outgoing: http.ServerResponse): void {
     let body = "";
 
-    req.on("data", (chunk: Buffer) => {
+    incoming.on("data", (chunk: Buffer) => {
       body += chunk.toString();
     });
 
-    req.on("end", () => {
-      if (req.url === "/release" && req.method === "POST") {
+    incoming.on("end", () => {
+      if (incoming.url === "/release" && incoming.method === "POST") {
         this.releaseAnswers(body);
-        res.writeHead(204);
-        res.end();
+        outgoing.writeHead(204);
+        outgoing.end();
         return;
       }
 
-      if (req.url !== "/v1/chat/completions" || req.method !== "POST") {
-        res.writeHead(404, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Not found" }));
+      if (incoming.url !== "/v1/chat/completions" || incoming.method !== "POST") {
+        outgoing.writeHead(404, { "Content-Type": "application/json" });
+        outgoing.end(JSON.stringify({ error: "Not found" }));
         return;
       }
 
       const request = JSON.parse(body) as OpenAICompletionRequest;
-      this.send(res, request, this.answer(request));
+      this.send(outgoing, request, this.answer(request));
     });
   }
 
@@ -147,7 +147,7 @@ export class MockLLMChatCompletionsServer {
     }
   }
 
-  private send(res: http.ServerResponse, request: OpenAICompletionRequest, answer: MockAnswer): void {
+  private send(outgoing: http.ServerResponse, request: OpenAICompletionRequest, answer: MockAnswer): void {
     const toolCalls = answer.toolCall && [
       {
         index: 0,
@@ -161,8 +161,8 @@ export class MockLLMChatCompletionsServer {
 
     if (!request.stream) {
       const message = { role: "assistant", content: answer.content ?? null, tool_calls: toolCalls };
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
+      outgoing.writeHead(200, { "Content-Type": "application/json" });
+      outgoing.end(
         JSON.stringify({
           ...base,
           object: "chat.completion",
@@ -190,17 +190,21 @@ export class MockLLMChatCompletionsServer {
         : new Promise<void>((resolve) => {
             this.held.set(resolve, held);
           });
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+    outgoing.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
     const write = (index: number): void => {
       const delta = deltas[index];
       if (delta) {
-        res.write(chunk(delta, null));
+        outgoing.write(chunk(delta, null));
         setTimeout(() => {
           write(index + 1);
         }, 10);
       } else {
         void released.then(() => {
-          res.end(`${chunk({}, finishReason)}data: [DONE]\n\n`);
+          outgoing.end(`${chunk({}, finishReason)}data: [DONE]\n\n`);
         });
       }
     };

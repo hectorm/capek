@@ -1,8 +1,6 @@
 import { clearTimeout, setTimeout } from "node:timers";
 import { Worker } from "node:worker_threads";
 
-import { newQuickJSAsyncWASMModuleFromVariant } from "quickjs-emscripten-core";
-
 import type { MCPServerBinding } from "#layers/ai/server/lib/code/generators";
 import type {
   ConsoleLog,
@@ -21,7 +19,7 @@ import { useLogger } from "#layers/core/server/lib/logger";
 
 export type { ConsoleLog } from "#layers/ai/server/lib/code/protocol";
 
-export interface MCPCallLog {
+interface MCPCallLog {
   serverName: string;
   toolName: string;
   args: string;
@@ -30,7 +28,7 @@ export interface MCPCallLog {
   durationMs: number;
 }
 
-export interface ToolCallLog {
+interface ToolCallLog {
   provider: string;
   toolName: string;
   args: string;
@@ -78,6 +76,7 @@ const acquireSandbox = async (signal?: AbortSignal): Promise<void> => {
     activeSandboxes++;
     return;
   }
+
   await new Promise<void>((resolve, reject) => {
     const start = (): void => {
       signal?.removeEventListener("abort", onAbort);
@@ -99,17 +98,6 @@ const releaseSandbox = (): void => {
   } else {
     activeSandboxes--;
   }
-};
-
-type AsyncWASMModule = Awaited<ReturnType<typeof newQuickJSAsyncWASMModuleFromVariant>>;
-let cachedModulePromise: Promise<AsyncWASMModule> | null = null;
-
-export const getQuickJSModule = async (): Promise<AsyncWASMModule> => {
-  cachedModulePromise ??= (async () => {
-    const variant = await import("@jitl/quickjs-wasmfile-release-asyncify");
-    return newQuickJSAsyncWASMModuleFromVariant(variant.default);
-  })();
-  return cachedModulePromise;
 };
 
 type SandboxDone = Extract<SandboxMessage, { type: "done" }>;
@@ -138,6 +126,7 @@ const runSandbox = (
       if (settled) {
         return;
       }
+
       settled = true;
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);
@@ -177,15 +166,15 @@ const runSandbox = (
         (value) => {
           reply({ id, value });
         },
-        (err: unknown) => {
-          reply({ id, error: err instanceof Error ? err.message : String(err) });
+        (error: unknown) => {
+          reply({ id, error: error instanceof Error ? error.message : String(error) });
         },
       );
     });
 
-    worker.on("error", (err: unknown) => {
+    worker.on("error", (error: unknown) => {
       settle(() => {
-        reject(err instanceof Error ? err : new Error(String(err)));
+        reject(error instanceof Error ? error : new Error(String(error)));
       });
     });
 
@@ -242,8 +231,8 @@ export const executeCode = async (code: string, options: ExecuteCodeOptions): Pr
         durationMs: Date.now() - callStart,
       });
       return output;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       mcpCallLogs.push({
         serverName,
         toolName,
@@ -277,8 +266,8 @@ export const executeCode = async (code: string, options: ExecuteCodeOptions): Pr
         durationMs: Date.now() - callStart,
       });
       return output;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       toolCallLogs.push({
         provider,
         toolName,
@@ -313,8 +302,8 @@ export const executeCode = async (code: string, options: ExecuteCodeOptions): Pr
 
     options.vfs.setWorkspaceFiles(done.workspace);
     outcome = { result: done.result, consoleLogs: done.consoleLogs, error: done.error };
-  } catch (err) {
-    outcome = { result: null, consoleLogs: [], error: err instanceof Error ? err.message : String(err) };
+  } catch (error) {
+    outcome = { result: null, consoleLogs: [], error: error instanceof Error ? error.message : String(error) };
   }
 
   if (outcome.error !== null) {

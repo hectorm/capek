@@ -60,29 +60,29 @@ const rolePermissions = (role: RoleName): PermissionName[] => {
 };
 
 beforeAll(async () => {
-  endpoint = http.createServer((req, res) => {
-    requests.push(`${String(req.method)} ${String(req.url)} ${req.headers.authorization ?? "-"}`);
-    if (req.url?.startsWith("/moved")) {
-      res.writeHead(307, { Location: `${endpointUrl}${req.method === "GET" ? "/v1/models" : "/mcp"}` }).end();
-    } else if (req.url?.startsWith("/tools") || req.url?.startsWith("/slow")) {
+  endpoint = http.createServer((incoming, outgoing) => {
+    requests.push(`${String(incoming.method)} ${String(incoming.url)} ${incoming.headers.authorization ?? "-"}`);
+    if (incoming.url?.startsWith("/moved")) {
+      outgoing.writeHead(307, { Location: `${endpointUrl}${incoming.method === "GET" ? "/v1/models" : "/mcp"}` }).end();
+    } else if (incoming.url?.startsWith("/tools") || incoming.url?.startsWith("/slow")) {
       const chunks: Buffer[] = [];
-      req.on("data", (chunk: Buffer) => chunks.push(chunk));
-      req.on("end", () => {
+      incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
+      incoming.on("end", () => {
         const { id, method } = JSON.parse(Buffer.concat(chunks).toString()) as { id: number; method: string };
-        if (req.url?.startsWith("/slow") && method === "tools/list") {
+        if (incoming.url?.startsWith("/slow") && method === "tools/list") {
           return;
         }
         const result = method === "server/discover" ? { supportedVersions: ["2026-07-28"] } : toolList;
-        res
+        outgoing
           .writeHead(result ? 200 : 500, { "Content-Type": "application/json" })
           .end(JSON.stringify({ jsonrpc: "2.0", id, result }));
       });
-    } else if (req.url?.startsWith("/api")) {
-      res
+    } else if (incoming.url?.startsWith("/api")) {
+      outgoing
         .writeHead(404, { "Content-Type": "application/json" })
         .end(JSON.stringify({ error: { message: "No such model" } }));
     } else {
-      res.writeHead(403).end("internal secret");
+      outgoing.writeHead(403).end("internal secret");
     }
   });
   await new Promise<void>((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
@@ -205,7 +205,7 @@ describe("tool discovery", () => {
 
     const { cachedToolsExpiresAt } = await db
       .selectFrom("aiMcpServers")
-      .select(["cachedToolsExpiresAt"])
+      .select("cachedToolsExpiresAt")
       .where("id", "=", id)
       .executeTakeFirstOrThrow();
     expect((cachedToolsExpiresAt?.getTime() ?? 0) - Date.now()).toBeGreaterThan(50_000);
@@ -219,7 +219,7 @@ describe("tool discovery", () => {
   it("stops at the deadline of its caller", async () => {
     const id = await insertMcpServer(db, "slow", { url: `${endpointUrl}/slow` });
 
-    for (let i = 0; i < 2; i++) {
+    for (let index = 0; index < 2; index++) {
       await expect(ensureToolsDiscovered(db, id, AbortSignal.timeout(200))).rejects.toMatchObject({
         name: "TimeoutError",
       });
@@ -245,6 +245,28 @@ describe("agent", () => {
       agents: [expect.objectContaining({ id: shared })],
       nextCursor: undefined,
     });
+  });
+
+  it("is offered to the users who can use it through a grant to them or to everyone", async () => {
+    const direct = await insertAgent(db, "invocable-direct", { llmProviderId });
+    const everyone = await insertAgent(db, "invocable-everyone", { llmProviderId });
+    const unshared = await insertAgent(db, "invocable-unshared", { llmProviderId });
+    await db
+      .insertInto("aiAgentAccess")
+      .values([
+        { agentId: direct, userId: mallory, role: "user" },
+        { agentId: everyone, everyone: true, role: "user" },
+        { agentId: unshared, userId: alice, role: "user" },
+      ])
+      .execute();
+
+    const member = createTestCaller(router, { id: mallory, permissions: rolePermissions(Roles.Member) }).agent;
+    const offered = await member.listInvocable({ search: "invocable-", limit: 25 });
+    expect(offered.map((agent) => agent.id)).toEqual([direct, everyone]);
+
+    const admin = createTestCaller(router, { id: mallory, permissions: rolePermissions(Roles.Admin) }).agent;
+    const all = await admin.listInvocable({ search: "invocable-", limit: 25 });
+    expect(all.map((agent) => agent.id)).toEqual([direct, everyone, unshared]);
   });
 
   it("applies specialist settings consistently when creating and updating an agent", async () => {
@@ -281,17 +303,17 @@ describe("agent", () => {
 
     const twice = [skillId, skillId.toUpperCase()];
     const { id } = await creator.agent.create({ name: "saved", type: "specialist", model: "m", skillIds: twice });
-    expect(await db.selectFrom("aiAgentSkills").select(["skillId"]).where("agentId", "=", id).execute()).toEqual([
+    expect(await db.selectFrom("aiAgentSkills").select("skillId").where("agentId", "=", id).execute()).toEqual([
       { skillId },
     ]);
 
     await expect(
       creator.agent.create({ name: "unsaved", type: "specialist", model: "m", skillIds }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
-    expect(await db.selectFrom("aiAgents").select(["id"]).where("name", "=", "unsaved").execute()).toEqual([]);
+    expect(await db.selectFrom("aiAgents").select("id").where("name", "=", "unsaved").execute()).toEqual([]);
 
     await expect(creator.agent.update({ id, description: "changed", skillIds })).rejects.toThrow("what it is assigned");
-    const agent = await db.selectFrom("aiAgents").select(["description"]).where("id", "=", id).executeTakeFirst();
+    const agent = await db.selectFrom("aiAgents").select("description").where("id", "=", id).executeTakeFirst();
     expect(agent).toEqual({ description: "" });
   });
 
@@ -399,7 +421,7 @@ describe("shared resource", () => {
     await expect(
       creator.mcpServer.create({ name: "unsaved", url: `${endpointUrl}/mcp`, headers: [], access: missing }),
     ).rejects.toThrow("One or more users or groups do not exist");
-    expect(await db.selectFrom("aiMcpServers").select(["id"]).where("name", "=", "unsaved").execute()).toEqual([]);
+    expect(await db.selectFrom("aiMcpServers").select("id").where("name", "=", "unsaved").execute()).toEqual([]);
   });
 });
 
@@ -454,6 +476,20 @@ describe("chat access", () => {
     await expect(read.chatTable.read({ id: tableId })).resolves.toBe(data);
     await expect(read.chatSession.generateTitle({ id: other })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
+
+  it("does not title a chat through an agent that its owner can see but not use", async () => {
+    const agentId = await insertAgent(db, "title-agent", { llmProviderId });
+    const sessionId = await insertChatSession(db, alice, { agentId });
+    await db.insertInto("aiChatMessages").values({ sessionId, role: "user", content: "Hello" }).execute();
+
+    const auditor = createTestCaller(router, { id: alice, permissions: rolePermissions(Roles.Auditor) }).chatSession;
+    await expect(auditor.generateTitle({ id: sessionId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(requests).toEqual([]);
+
+    await db.insertInto("aiAgentAccess").values({ agentId, userId: alice, role: "user" }).execute();
+    await expect(auditor.generateTitle({ id: sessionId })).resolves.toMatchObject({ title: "Hello" });
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe("chat message", () => {
@@ -469,7 +505,7 @@ describe("chat message", () => {
     const contents = async (session: string): Promise<string[]> => {
       const rows = await db
         .selectFrom("aiChatMessages")
-        .select(["content"])
+        .select("content")
         .where("sessionId", "=", session)
         .orderBy("createdAt")
         .execute();

@@ -4,13 +4,13 @@ const logger = useLogger();
 
 const EVENT_MAX_CHARS = 10 * 1024 * 1024;
 
-export interface SSEEvent {
+interface SSEEvent {
   data: string;
   eventId: string | null;
   eventType: string | null;
 }
 
-export interface SSEProcessorOptions {
+interface SSEProcessorOptions {
   onEvent: (event: SSEEvent) => void;
   onRetry?: (retryMs: number) => void;
 }

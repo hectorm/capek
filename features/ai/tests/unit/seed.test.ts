@@ -8,6 +8,6 @@ describe("agent seed", () => {
     for (const settings of [{ tools: { ai_tables: true } }, { codeInterpreter: true }]) {
       expect(() => aiSeed.schema.agents.parse([{ ...agent, ...settings }])).toThrow("Only specialist agents");
     }
-    expect(aiSeed.schema.agents.parse([{ ...agent, tools: { datasources: ["sales"] } }])).toHaveLength(1);
+    expect(aiSeed.schema.agents.parse([{ ...agent, tools: { ai_connectors: ["sales"] } }])).toHaveLength(1);
   });
 });

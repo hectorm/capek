@@ -19,11 +19,11 @@ export const ChatStreamErrors = {
 
 export type ChatStreamError = (typeof ChatStreamErrors)[keyof typeof ChatStreamErrors];
 
-export const ChatChartPartSchema = ChartPartSchema;
+const ChatChartPartSchema = ChartPartSchema;
 
 export type ChatChartPart = z.infer<typeof ChatChartPartSchema>;
 
-export const ChatTablePartSchema = TablePartSchema.extend({
+const ChatTablePartSchema = TablePartSchema.extend({
   id: z.uuid(),
   rowCount: z.number().int(),
 });

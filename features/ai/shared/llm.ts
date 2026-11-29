@@ -34,7 +34,7 @@ export const LlmItemSchema = z.discriminatedUnion("type", [
 
 export type LlmItem = z.infer<typeof LlmItemSchema>;
 
-export const LlmToolSchema = z.object({
+const LlmToolSchema = z.object({
   type: z.literal("function"),
   name: z.string(),
   description: z.string().optional(),
@@ -62,14 +62,14 @@ export const LlmRequestSchema = z.object({
 
 export type LlmRequest = z.infer<typeof LlmRequestSchema>;
 
-export const LlmIncompleteDetailsSchema = z.object({
+const LlmIncompleteDetailsSchema = z.object({
   reason: z.enum(["max_output_tokens", "content_filter"]),
   message: z.string().optional(),
 });
 
 export type LlmIncompleteDetails = z.infer<typeof LlmIncompleteDetailsSchema>;
 
-export const LlmResponseSchema = z.object({
+const LlmResponseSchema = z.object({
   output: z.array(LlmItemSchema),
   incomplete_details: LlmIncompleteDetailsSchema.optional(),
 });

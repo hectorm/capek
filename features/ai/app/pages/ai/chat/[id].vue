@@ -112,18 +112,18 @@ const title = computed(() => {
 });
 
 const uiMessages = computed(() => {
-  return chatStore.currentMessages.map((msg) => ({
-    id: msg.id,
-    ...(msg.id === edit.value?.id ? { actions: [], ui: { body: "w-full" } } : {}),
+  return chatStore.currentMessages.map((message) => ({
+    id: message.id,
+    ...(message.id === edit.value?.id ? { actions: [], ui: { body: "w-full" } } : {}),
     // Nuxt UI displays app and tool messages under its system role
-    role: msg.role === "app" || msg.role === "tool" ? "system" : msg.role,
-    parts: [{ type: "text" as const, text: msg.content }],
-    createdAt: msg.createdAt,
+    role: message.role === "app" || message.role === "tool" ? "system" : message.role,
+    parts: [{ type: "text" as const, text: message.content }],
+    createdAt: message.createdAt,
   }));
 });
 
 const messageParts = computed(() => {
-  return new Map(chatStore.currentMessages.map((msg) => [msg.id, groupToolCalls(msg.parts)]));
+  return new Map(chatStore.currentMessages.map((message) => [message.id, groupToolCalls(message.parts)]));
 });
 
 const userProps = computed(() => ({

@@ -176,8 +176,8 @@ export const uniqueIds = (maxLength = Infinity): ((name: string) => string) => {
   return (name) => {
     const base = sanitizeId(name);
     let id = base.slice(0, maxLength);
-    for (let i = 2; used.has(id); i++) {
-      const suffix = `_${String(i)}`;
+    for (let counter = 2; used.has(id); counter++) {
+      const suffix = `_${String(counter)}`;
       id = `${base.slice(0, maxLength - suffix.length)}${suffix}`;
     }
     used.add(id);
@@ -254,21 +254,21 @@ const extractPropInfo = (schema: unknown): PropInfo => {
     return { type: "*", description: null, enumValues: null, defaultValue: undefined };
   }
 
-  const s = schema as Record<string, unknown>;
+  const record = schema as Record<string, unknown>;
   return {
-    type: schemaToType(s),
-    description: typeof s.description === "string" ? s.description : null,
-    enumValues: Array.isArray(s.enum) ? s.enum.filter((v): v is string => typeof v === "string") : null,
-    defaultValue: s.default,
+    type: schemaToType(record),
+    description: typeof record.description === "string" ? record.description : null,
+    enumValues: Array.isArray(record.enum) ? record.enum.filter((v): v is string => typeof v === "string") : null,
+    defaultValue: record.default,
   };
 };
 
-const schemaToType = (s: Record<string, unknown>): string => {
-  if (Array.isArray(s.enum) && s.enum.length <= 5) {
-    return s.enum.map((v) => (typeof v === "string" ? `"${v}"` : String(v))).join("|");
+const schemaToType = (schema: Record<string, unknown>): string => {
+  if (Array.isArray(schema.enum) && schema.enum.length <= 5) {
+    return schema.enum.map((v) => (typeof v === "string" ? `"${v}"` : String(v))).join("|");
   }
 
-  switch (s.type) {
+  switch (schema.type) {
     case "string":
       return "string";
     case "number":
@@ -279,19 +279,19 @@ const schemaToType = (s: Record<string, unknown>): string => {
     case "null":
       return "null";
     case "array":
-      if (s.items && typeof s.items === "object") {
-        return `Array<${schemaToType(s.items as Record<string, unknown>)}>`;
+      if (schema.items && typeof schema.items === "object") {
+        return `Array<${schemaToType(schema.items as Record<string, unknown>)}>`;
       }
       return "Array";
     case "object":
-      if (s.properties && typeof s.properties === "object") {
-        const props = s.properties as Record<string, unknown>;
-        const req = new Set((s.required as string[] | undefined) ?? []);
+      if (schema.properties && typeof schema.properties === "object") {
+        const props = schema.properties as Record<string, unknown>;
+        const required = new Set((schema.required as string[] | undefined) ?? []);
         const entries = Object.entries(props).slice(0, 4);
         if (entries.length > 0 && entries.length <= 4) {
-          const propTypes = entries.map(([k, v]) => {
-            const opt = req.has(k) ? "" : "?";
-            return `${k}${opt}: ${schemaToType(v as Record<string, unknown>)}`;
+          const propTypes = entries.map(([key, value]) => {
+            const opt = required.has(key) ? "" : "?";
+            return `${key}${opt}: ${schemaToType(value as Record<string, unknown>)}`;
           });
           return `{ ${propTypes.join(", ")} }`;
         }
@@ -299,8 +299,8 @@ const schemaToType = (s: Record<string, unknown>): string => {
       return "Object";
   }
 
-  if (Array.isArray(s.oneOf) || Array.isArray(s.anyOf)) {
-    const variants = (s.oneOf ?? s.anyOf) as Record<string, unknown>[];
+  if (Array.isArray(schema.oneOf) || Array.isArray(schema.anyOf)) {
+    const variants = (schema.oneOf ?? schema.anyOf) as Record<string, unknown>[];
     const types = [...new Set(variants.filter((v) => typeof v === "object").map((v) => schemaToType(v)))];
     return types.length <= 3 ? types.join("|") : "*";
   }

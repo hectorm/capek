@@ -34,7 +34,7 @@ import NumberParameterField from "#layers/core/app/components/ui/NumberParameter
 import ResourceLoadError from "#layers/core/app/components/ui/ResourceLoadError.vue";
 import SearchMenu from "#layers/core/app/components/ui/SearchMenu.vue";
 
-type AgentGetOutput = RouterOutputs["ai"]["agent"]["read"];
+type AgentReadOutput = RouterOutputs["ai"]["agent"]["read"];
 type AgentCreateInput = RouterInputs["ai"]["agent"]["create"];
 type AgentUpdateInput = RouterInputs["ai"]["agent"]["update"];
 type AgentCreateOrUpdateInput = AgentCreateInput | AgentUpdateInput;
@@ -44,7 +44,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  close: [{ agent: AgentGetOutput | null }];
+  close: [{ agent: AgentReadOutput | null }];
 }>();
 
 const i18n = useI18n();

@@ -4,20 +4,20 @@ import { useI18n } from "vue-i18n";
 
 import type { ChatSession } from "#layers/ai/shared/schema";
 
-export interface ChatGroup {
+interface ChatGroup {
   id: string;
   label: string;
   items: ChatItem[];
 }
 
-export interface ChatItem {
+interface ChatItem {
   id: string;
   label: string;
   to: string;
   updatedAt: Date;
 }
 
-export interface ChatUI {
+interface ChatUI {
   groupedSessions: ComputedRef<ChatGroup[]>;
 }
 
@@ -81,9 +81,9 @@ export const useChatUI = (sessions: Ref<ChatSession[]>): ChatUI => {
       groups.push({ id: "last-month", label: i18n.t("ai.pages.chat.dateGroups.lastMonth"), items: lastMonth });
     }
 
-    const sortedMonthYears = Object.keys(older).sort((a, b) => {
-      const dateA = new Date(a);
-      const dateB = new Date(b);
+    const sortedMonthYears = Object.keys(older).sort((left, right) => {
+      const dateA = new Date(left);
+      const dateB = new Date(right);
       return dateB.getTime() - dateA.getTime();
     });
 

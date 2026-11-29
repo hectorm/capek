@@ -2,9 +2,10 @@ import type { Kysely } from "kysely";
 
 import type { ToolPart } from "#layers/ai/shared/tools";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
-import type { SharedResource } from "#layers/core/server/lib/authz/resources";
+import type { ResourceFilter, ResourceName, SharedResource } from "#layers/core/server/lib/authz/resources";
 import type { ServerFeature } from "#layers/core/server/lib/features/define";
 import type { Database } from "#layers/core/shared/schema";
+import { listResources } from "#layers/core/server/lib/authz/resources";
 
 declare module "#layers/core/server/lib/features/define" {
   interface ServerFeature {
@@ -13,7 +14,7 @@ declare module "#layers/core/server/lib/features/define" {
 }
 
 // JSON Schema for a tool's arguments
-export interface ToolParameters {
+interface ToolParameters {
   type: "object";
   properties: Record<string, unknown>;
   required?: string[];
@@ -28,7 +29,7 @@ export interface ToolContext {
 }
 
 export interface Tool {
-  // Tool names start with the feature name, e.g. datasources_query
+  // A tool name such as ai_sql_query starts with the name of its feature
   name: string;
   description: string;
   parameters: ToolParameters;
@@ -46,20 +47,30 @@ export interface Toolset {
   documents?: Readonly<Record<string, string>>;
 }
 
-export interface ToolProvider {
+interface ToolProvider {
   // Provider names use <feature> or <feature>_<name>
   name: string;
   // Translation key for the provider label in agent settings
   label: string;
   // Translation key for the description beside a provider switch
   description?: string;
-  // Resource-backed tools require <type>:use access. Other providers use an agent-level switch
+  // Resource-backed tools require <type>:use access and the other providers use an agent-level switch
   resource?: SharedResource;
+  // Some tools use only a subset of a shared resource
+  listResources?: (db: Kysely<Database>, filter: ResourceFilter) => Promise<ResourceName[]>;
   // The caller's transaction limits which assigned resources the provider can load
   load: (db: Kysely<Database>, resourceIds: readonly string[]) => Promise<Toolset>;
 }
 
 export type ResourceToolProvider = ToolProvider & { resource: SharedResource };
+
+export const listToolResources = (
+  db: Kysely<Database>,
+  provider: ResourceToolProvider,
+  filter: ResourceFilter,
+): Promise<ResourceName[]> => {
+  return provider.listResources ? provider.listResources(db, filter) : listResources(db, provider.resource, filter);
+};
 
 export const hasToolResources = <P extends ToolProvider>(provider: P): provider is P & ResourceToolProvider => {
   return provider.resource !== undefined;

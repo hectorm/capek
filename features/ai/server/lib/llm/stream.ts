@@ -3,8 +3,8 @@ import { failure } from "#layers/ai/server/lib/errors";
 import { SSEProcessor } from "#layers/ai/server/lib/sse";
 import { sanitize } from "#layers/ai/server/lib/text";
 
-export interface EventTranslator {
-  // A provider event can yield several model events. Provider failures throw
+interface EventTranslator {
+  // A provider event can yield several model events and a provider failure throws
   event: (data: unknown) => LlmStreamEvent[];
   // A null result marks an incomplete stream
   end: () => LlmStreamEvent[] | null;

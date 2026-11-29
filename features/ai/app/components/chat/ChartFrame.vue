@@ -9,6 +9,7 @@ import UDropdownMenu from "@nuxt/ui/components/DropdownMenu.vue";
 
 import type { ChatChartPart } from "#layers/ai/shared/chat";
 import { loadFrameLibrary } from "#layers/ai/app/utils/frame-libraries";
+import { isRecord } from "#layers/core/shared/types";
 
 type FrameMessage = MessageEvent<{ type?: string; message?: string; formats?: unknown; url?: unknown }>;
 
@@ -46,9 +47,7 @@ const exportItems = computed(() => {
 
 const optionContent = computed(() => {
   return JSON.stringify(props.chart.option, (_key, value: unknown) => {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : value;
+    return isRecord(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
   });
 });
 

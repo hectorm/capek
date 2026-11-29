@@ -6,6 +6,13 @@ import { defineNuxtConfig } from "nuxt/config";
 export default defineNuxtConfig({
   $meta: {
     name: "ai",
+    integrations: {
+      connectors: {
+        adapter: "server/integrations/connectors.ts",
+        fallback: "server/integrations/fallback.ts",
+        files: ["tests/unit/connectors.test.ts"],
+      },
+    },
   },
   i18n: {
     langDir: "locales",

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { UserTransactionOptions } from "#layers/core/server/lib/database";
 import type { ResourceSelectAction } from "#layers/core/server/lib/database/security";
-import type { PermissionName } from "#layers/core/shared/rbac";
+import type { PermissionName, PrincipalAccess } from "#layers/core/shared/rbac";
 import type { Database } from "#layers/core/shared/schema";
 import type { TestPrincipal } from "#layers/core/tests/unit/helpers/db";
 import {
@@ -28,9 +28,9 @@ import {
   insertSkill,
   insertUsers,
 } from "#layers/ai/tests/unit/helpers/db";
-import { grantResourceAccess, syncResourceAccess } from "#layers/core/server/lib/authz/resources";
+import { grantResourceAccess, listResourceAccess, syncResourceAccess } from "#layers/core/server/lib/authz/resources";
 import { withUserTransaction } from "#layers/core/server/lib/database";
-import { CoreRolePermissions, Roles } from "#layers/core/shared/rbac";
+import { CorePermissions, CoreRolePermissions, Roles } from "#layers/core/shared/rbac";
 
 let db: Kysely<Database>;
 
@@ -122,7 +122,7 @@ const insertMessage = async (sessionId: string, role: "user" | "assistant", cont
   const message = await db
     .insertInto("aiChatMessages")
     .values({ sessionId, role, content })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return message.id;
 };
@@ -146,7 +146,7 @@ describe("agent visibility", () => {
     const visible = await asUser(as, (trx) => {
       return trx
         .selectFrom("aiAgents")
-        .select(["name"])
+        .select("name")
         .where("name", "in", ["group-agent", "orphan-agent", "owned-agent", "shared-agent"])
         .orderBy("name")
         .execute();
@@ -199,8 +199,27 @@ describe("resource access sync", () => {
       /could not be revoked/,
     );
 
-    const rows = await db.selectFrom("aiSkillAccess").select(["userId"]).where("skillId", "=", skillId).execute();
+    const rows = await db.selectFrom("aiSkillAccess").select("userId").where("skillId", "=", skillId).execute();
     expect(rows).toHaveLength(2);
+  });
+
+  it("lets an editor who can list every user share a resource with everyone, and any editor take it back", async () => {
+    const skillId = await insertSkill(db, "everyone-skill");
+    await db.insertInto("aiSkillAccess").values({ skillId, userId: alice, role: "editor" }).execute();
+    const member = { id: alice, permissions: memberPermissions };
+    const creator = { id: alice, permissions: [...memberPermissions, CorePermissions.UserListAll] };
+    const editor = { id: alice, type: "user", role: "editor" } as const;
+    const everyone = { type: "everyone", role: "user" } as const;
+    const sync = (principal: TestPrincipal, access: PrincipalAccess[]): Promise<{ added: number; removed: number }> => {
+      return asUser(principal, (trx) => syncResourceAccess(trx, SkillResource, skillId, access));
+    };
+
+    await expect(sync(member, [editor, everyone])).rejects.toThrow(/row-level security/);
+    await expect(sync(creator, [editor, everyone])).resolves.toEqual({ added: 1, removed: 0 });
+    expect(await asUser(member, (trx) => listResourceAccess(trx, SkillResource, skillId))).toEqual(
+      expect.arrayContaining([everyone]),
+    );
+    await expect(sync(member, [editor])).resolves.toEqual({ added: 0, removed: 1 });
   });
 });
 
@@ -249,14 +268,14 @@ describe("resource creation", () => {
     const skillId = crypto.randomUUID();
     const created = await asUser({ id: alice, permissions: creatorPermissions }, async (trx) => {
       // Reading before writing is what the transaction has no ID for yet
-      await trx.selectFrom("aiSkills").select(["id"]).execute();
+      await trx.selectFrom("aiSkills").select("id").execute();
       await trx.insertInto("aiSkills").values({ id: skillId, name: "created-skill", description: "" }).execute();
       await grantResourceAccess(trx, SkillResource, skillId, ownAccess);
       return trx.selectFrom("aiSkills").select(["id", "name"]).where("id", "=", skillId).executeTakeFirst();
     });
     expect(created).toEqual({ id: skillId, name: "created-skill" });
 
-    const rows = await db.selectFrom("aiSkillAccess").select(["role"]).where("skillId", "=", skillId).execute();
+    const rows = await db.selectFrom("aiSkillAccess").select("role").where("skillId", "=", skillId).execute();
     expect(rows.map((row) => row.role).toSorted()).toEqual(["editor", "user"]);
   });
 
@@ -298,7 +317,7 @@ describe("chat policies", () => {
     ({ id: tableId } = await db
       .insertInto("aiChatTables")
       .values({ sessionId, data: Buffer.from(""), size: 0 })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow());
   });
 
@@ -336,7 +355,7 @@ describe("chat policies", () => {
     const chatId = await insertChatSession(db, heidi, { agentId: orphanAgentId, title: "unshared" });
     const update = (values: { title?: string; agentId?: string }): Promise<{ id: string }[]> => {
       return asUser({ id: heidi, permissions: member }, (trx) => {
-        return trx.updateTable("aiChatSessions").set(values).where("id", "=", chatId).returning(["id"]).execute();
+        return trx.updateTable("aiChatSessions").set(values).where("id", "=", chatId).returning("id").execute();
       });
     };
 
@@ -503,12 +522,12 @@ describe("chat policies", () => {
     const shown = await db
       .insertInto("aiChatTables")
       .values({ sessionId, messageId: assistantMessageId, data: Buffer.from(""), size: 0 })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     const unshown = await db
       .insertInto("aiChatTables")
       .values({ sessionId, data: Buffer.from(""), size: 0 })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     const remove = (id: string, trustedWrites = true): Promise<bigint> => {
       return asUserWith({ id: heidi, permissions: member }, { trustedWrites }, (trx) => {
@@ -549,7 +568,9 @@ describe.each([
   const group = crypto.randomUUID();
   let resourceId: string;
 
-  const can = (...actions: ("Create" | "ReadOwn" | "UpdateOwn" | "DeleteOwn" | "UseOwn")[]): PermissionName[] => {
+  const can = (
+    ...actions: ("Create" | "ReadOwn" | "UpdateOwn" | "DeleteOwn" | "UseOwn" | "UseAll")[]
+  ): PermissionName[] => {
     return actions.map((action) => AiPermissions[`${permission}${action}` as const]);
   };
 
@@ -587,7 +608,7 @@ describe.each([
     await expect(visibleRows(outsider)).resolves.toBe(0);
   });
 
-  it("keeps a resource out of the lists of a user who can only read it", async () => {
+  it("keeps a resource out of the lists and the uses of a user who can only read it", async () => {
     const visibleRows = (action: ResourceSelectAction): Promise<number> => {
       return asUserWith(
         { id: user, permissions: can("ReadOwn") },
@@ -599,6 +620,18 @@ describe.each([
     };
     await expect(visibleRows("read")).resolves.toBe(1);
     await expect(visibleRows("list")).resolves.toBe(0);
+    await expect(visibleRows("use")).resolves.toBe(0);
+  });
+
+  it("shows a resource in the use scope to its users and to who can use every resource", async () => {
+    const visibleRows = (id: string, permissions: PermissionName[]): Promise<number> => {
+      return asUserWith({ id, permissions }, { resourceScope: `${resource.type}:use` }, (trx) => {
+        return countRows(trx, resource.table, { id: resourceId });
+      });
+    };
+    await expect(visibleRows(user, can("UseOwn"))).resolves.toBe(1);
+    await expect(visibleRows(outsider, can("UseOwn"))).resolves.toBe(0);
+    await expect(visibleRows(outsider, can("UseAll"))).resolves.toBe(1);
   });
 
   it("only lets the users who can create a resource create one", async () => {
@@ -656,13 +689,50 @@ describe.each([
     await insertRow(db, resource.accessTable, { [resource.foreignKey]: id, group_id: group, role: "user" });
     const visiblePrincipals = (userId: string): Promise<string[]> => {
       return asUser({ id: userId, permissions: can("ReadOwn") }, async (trx) => {
-        const users = await trx.selectFrom("users").select(["id"]).where("id", "in", [editor, user]).execute();
-        const groups = await trx.selectFrom("groups").select(["id"]).where("id", "=", group).execute();
+        const users = await trx.selectFrom("users").select("id").where("id", "in", [editor, user]).execute();
+        const groups = await trx.selectFrom("groups").select("id").where("id", "=", group).execute();
         return [...users, ...groups].map((row) => row.id).toSorted();
       });
     };
     await expect(visiblePrincipals(editor)).resolves.toEqual([editor, user, group].toSorted());
     await expect(visiblePrincipals(user)).resolves.toEqual([]);
+  });
+
+  it("shows a resource shared with everyone to the users with the permission to use it", async () => {
+    const id = await insertShared();
+    await insertRow(db, resource.accessTable, { [resource.foreignKey]: id, everyone: true, role: "user" });
+    const visibleRows = (permissions: PermissionName[]): Promise<number> => {
+      return asUser({ id: outsider, permissions }, (trx) => countRows(trx, resource.table, { id }));
+    };
+    await expect(visibleRows(can("UseOwn"))).resolves.toBe(1);
+    await expect(visibleRows(can("Create"))).resolves.toBe(0);
+  });
+
+  it("does not let everyone edit a resource that is shared with them", async () => {
+    const id = await insertShared();
+    await expect(
+      insertRow(db, resource.accessTable, { [resource.foreignKey]: id, everyone: true, role: "editor" }),
+    ).rejects.toThrow(/everyone_role_check/);
+    await insertRow(db, resource.accessTable, { [resource.foreignKey]: id, everyone: true, role: "user" });
+    const update = (userId: string): Promise<bigint> => {
+      return asUser({ id: userId, permissions: can("UpdateOwn") }, (trx) => {
+        return updateRows(trx, resource.table, { updated_at: new Date() }, { id });
+      });
+    };
+    await expect(update(outsider)).resolves.toBe(0n);
+    await expect(update(editor)).resolves.toBe(1n);
+  });
+
+  it("only lets the editors who can list every user share a resource with everyone", async () => {
+    const id = await insertShared();
+    const share = (userId: string, ...permissions: PermissionName[]): Promise<void> => {
+      return asUser({ id: userId, permissions: [...can("UpdateOwn"), ...permissions] }, (trx) => {
+        return insertRow(trx, resource.accessTable, { [resource.foreignKey]: id, everyone: true, role: "user" });
+      });
+    };
+    await expect(share(user, CorePermissions.UserListAll)).rejects.toThrow(/row-level security/);
+    await expect(share(editor)).rejects.toThrow(/row-level security/);
+    await expect(share(editor, CorePermissions.UserListAll)).resolves.toBeUndefined();
   });
 
   it("only lets the editors of a resource revoke its grants", async () => {
@@ -936,7 +1006,7 @@ describe("execution policies", () => {
         });
       };
       await expect(update(reader)).resolves.toBe(0n);
-      await expect(update([...reader, AiPermissions.ChatUpdateOwn])).resolves.toBe(1n);
+      await expect(update([...reader, AiPermissions.AgentExecutionUpdateOwn])).resolves.toBe(1n);
     });
   });
 });
@@ -977,7 +1047,7 @@ describe("system policies", () => {
     const execution = await db
       .insertInto("aiAgentExecutions")
       .values({ sessionId, agentId, userId: pat, status: "completed", lastActivityAt: new Date() })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     await db
       .insertInto("aiAgentCodeExecutions")

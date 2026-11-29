@@ -16,7 +16,7 @@ Capek is a self-hosted conversational AI platform.
 - Support for the OpenAI Chat Completions, Open Responses and Anthropic Messages APIs.
 - MCP server integration.
 - Skills with a sandboxed code interpreter.
-- Datasource integration (ClickHouse, MariaDB, PostgreSQL and SQL Server).
+- Connectors for ClickHouse, MariaDB, PostgreSQL and SQL Server.
 - Charts in 2D and 3D (Apache ECharts).
 - Sortable and filterable tables with CSV export.
 - Dark/Light theme.

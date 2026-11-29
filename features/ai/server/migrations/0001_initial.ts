@@ -434,8 +434,8 @@ export const up = async (db: Kysely<Database>): Promise<void> => {
 
   await db.schema
     .alterTable("public.aiChatSessions")
-    .addForeignKeyConstraint("ai_chat_sessions_agent_id_fk", ["agentId"], "public.aiAgents", ["id"], (cb) => {
-      return cb.onDelete("set null");
+    .addForeignKeyConstraint("ai_chat_sessions_agent_id_fk", ["agentId"], "public.aiAgents", ["id"], (constraint) => {
+      return constraint.onDelete("set null");
     })
     .execute();
 };

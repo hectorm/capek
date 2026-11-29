@@ -21,7 +21,7 @@ import { creatorAccess, fromPrincipalIds, toOwnerIds, toPrincipalIds } from "#la
 import AccessFields from "#layers/core/app/components/ui/AccessFields.vue";
 import ResourceLoadError from "#layers/core/app/components/ui/ResourceLoadError.vue";
 
-type SkillGetOutput = RouterOutputs["ai"]["skill"]["read"];
+type SkillReadOutput = RouterOutputs["ai"]["skill"]["read"];
 type SkillCreateInput = RouterInputs["ai"]["skill"]["create"];
 type SkillUpdateInput = RouterInputs["ai"]["skill"]["update"];
 type SkillCreateOrUpdateInput = SkillCreateInput | SkillUpdateInput;
@@ -31,7 +31,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  close: [{ skill: SkillGetOutput | null }];
+  close: [{ skill: SkillReadOutput | null }];
 }>();
 
 const { notify } = useResourceToast("ai.pages.studio.skills");

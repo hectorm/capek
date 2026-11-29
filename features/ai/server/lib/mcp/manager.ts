@@ -22,6 +22,7 @@ const mcpResultText = (result: MCPCallToolResult): string => {
     if (content.type === "resource" && typeof content.resource?.text === "string") {
       return content.resource.text;
     }
+
     const detail = content.mimeType ?? content.uri ?? content.resource?.uri;
     return `[${content.type} content omitted${detail ? `: ${detail}` : ""}]`;
   });

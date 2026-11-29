@@ -244,7 +244,7 @@ export const llmProviderRouter = createTRPCRouter({
           const deleted = await trx
             .deleteFrom("aiLlmProviders")
             .where("id", "=", input.id)
-            .returning(["id"])
+            .returning("id")
             .executeTakeFirst();
 
           if (!deleted) {

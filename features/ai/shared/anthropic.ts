@@ -2,15 +2,13 @@ import { z } from "zod/v4";
 
 // Messages API
 
-export const AnthropicMessagesToolSchema = z.object({
+const AnthropicMessagesToolSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
   input_schema: z.record(z.string(), z.unknown()),
 });
 
-export type AnthropicMessagesTool = z.infer<typeof AnthropicMessagesToolSchema>;
-
-export const AnthropicMessagesInputBlockSchema = z.union([
+const AnthropicMessagesInputBlockSchema = z.union([
   z.object({
     type: z.literal("text"),
     text: z.string(),
@@ -39,7 +37,7 @@ export const AnthropicMessagesInputBlockSchema = z.union([
 
 export type AnthropicMessagesInputBlock = z.infer<typeof AnthropicMessagesInputBlockSchema>;
 
-export const AnthropicMessagesMessageSchema = z.object({
+const AnthropicMessagesMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.array(AnthropicMessagesInputBlockSchema).min(1),
 });
@@ -58,7 +56,7 @@ export const AnthropicMessagesRequestSchema = z.object({
 
 export type AnthropicMessagesRequest = z.infer<typeof AnthropicMessagesRequestSchema>;
 
-export const AnthropicMessagesOutputBlockSchema = z.object({
+const AnthropicMessagesOutputBlockSchema = z.object({
   type: z.string(),
   text: z.string().nullish(),
   thinking: z.string().nullish(),
@@ -71,16 +69,14 @@ export const AnthropicMessagesOutputBlockSchema = z.object({
 
 export type AnthropicMessagesOutputBlock = z.infer<typeof AnthropicMessagesOutputBlockSchema>;
 
-export const AnthropicMessagesStopDetailsSchema = z.object({
+const AnthropicMessagesStopDetailsSchema = z.object({
   explanation: z.string().nullish(),
 });
 
-export const AnthropicMessagesUsageSchema = z.object({
+const AnthropicMessagesUsageSchema = z.object({
   input_tokens: z.number().nullish(),
   output_tokens: z.number().nullish(),
 });
-
-export type AnthropicMessagesUsage = z.infer<typeof AnthropicMessagesUsageSchema>;
 
 export const AnthropicMessagesResponseSchema = z.object({
   id: z.string(),
@@ -90,8 +86,6 @@ export const AnthropicMessagesResponseSchema = z.object({
   stop_details: AnthropicMessagesStopDetailsSchema.nullish(),
   usage: AnthropicMessagesUsageSchema.nullish(),
 });
-
-export type AnthropicMessagesResponse = z.infer<typeof AnthropicMessagesResponseSchema>;
 
 export const AnthropicMessagesStreamEventSchema = z.object({
   type: z.string(),
@@ -112,5 +106,3 @@ export const AnthropicMessagesStreamEventSchema = z.object({
   usage: AnthropicMessagesUsageSchema.nullish(),
   error: z.object({ message: z.string().nullish() }).nullish(),
 });
-
-export type AnthropicMessagesStreamEvent = z.infer<typeof AnthropicMessagesStreamEventSchema>;

@@ -65,7 +65,7 @@ const sendMessage = (
 };
 
 const messages = (sessionId: string): Promise<Pick<ChatMessage, "id">[]> => {
-  return db.selectFrom("aiChatMessages").select(["id"]).where("sessionId", "=", sessionId).orderBy("id").execute();
+  return db.selectFrom("aiChatMessages").select("id").where("sessionId", "=", sessionId).orderBy("id").execute();
 };
 
 describe("chat send route", () => {

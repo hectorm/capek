@@ -13,6 +13,7 @@ import { CLIENT_INFO, PROTOCOL_VERSIONS, requestTools } from "#layers/ai/server/
 import { MCPRequestError, request } from "#layers/ai/server/lib/mcp/http";
 import { MCPCallToolResultSchema } from "#layers/ai/shared/mcp";
 import { useLogger } from "#layers/core/server/lib/logger";
+import { isRecord } from "#layers/core/shared/types";
 
 const logger = useLogger();
 
@@ -28,10 +29,6 @@ const VersionsSchema = z.array(z.string()).catch([]);
 const ResultSchema = z.looseObject({
   resultType: z.string().default("complete"),
 });
-
-const isObject = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-};
 
 const isLegacyAnswer = (error: MCPRequestError): boolean => {
   const understood = error.code !== null && PROTOCOL_ERRORS.includes(error.code);
@@ -59,7 +56,7 @@ const findParamHeaders = (inputSchema: unknown): ParamHeader[] => {
       }
       return;
     }
-    if (!isObject(schema)) {
+    if (!isRecord(schema)) {
       return;
     }
 
@@ -76,7 +73,7 @@ const findParamHeaders = (inputSchema: unknown): ParamHeader[] => {
           throw new Error(`The "${PARAM_HEADER_KEYWORD}" of the parameter "${path?.join(".") ?? ""}" is not valid`);
         }
         found.push({ name: value, path });
-      } else if (keyword === "properties" && path && isObject(value)) {
+      } else if (keyword === "properties" && path && isRecord(value)) {
         for (const [key, property] of Object.entries(value)) {
           visit(property, [...path, key]);
         }
@@ -95,7 +92,7 @@ const paramHeaders = (tool: MCPTool, args: Record<string, unknown>): Record<stri
   for (const { name, path } of findParamHeaders(tool.inputSchema)) {
     let value: unknown = args;
     for (const key of path) {
-      value = isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
+      value = isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined;
     }
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
       headers[`Mcp-Param-${name}`] = headerValue(String(value));
@@ -129,7 +126,7 @@ export class ModernConnection implements MCPConnection {
         throw error;
       }
       if (error.code === UNSUPPORTED_PROTOCOL_VERSION) {
-        supported = isObject(error.data) ? error.data.supported : undefined;
+        supported = isRecord(error.data) ? error.data.supported : undefined;
       } else if (!isLegacyAnswer(error)) {
         throw error;
       }
@@ -209,6 +206,7 @@ export class ModernConnection implements MCPConnection {
       "Mcp-Name": headerValue(tool.name),
     });
     const result = MCPCallToolResultSchema.parse(rawResult);
+
     logger.debug({ serverName: this.name, toolName: tool.name }, "MCP tool called");
     return result;
   }

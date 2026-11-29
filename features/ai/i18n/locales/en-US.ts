@@ -663,6 +663,9 @@ export default () => ({
         label: "Charts",
         description: "Enable charts for this agent",
       },
+      connectors: {
+        label: "SQL connections",
+      },
       tables: {
         label: "Tables",
         description: "Enable tables for this agent",

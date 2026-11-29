@@ -142,6 +142,7 @@ export class LegacyConnection implements MCPConnection {
     if (this._isAnsweringPing) {
       return;
     }
+
     this._isAnsweringPing = true;
 
     const headers = this.buildHeaders({
@@ -204,6 +205,7 @@ export class LegacyConnection implements MCPConnection {
 
       if (response.status === 404) {
         await response.body?.cancel();
+
         logger.debug({ serverName: this.name, sessionId: this._sessionId }, "MCP SSE session not found");
         return;
       }
@@ -319,6 +321,7 @@ export class LegacyConnection implements MCPConnection {
 
   public async listTools(options: MCPCallOptions = {}): Promise<MCPToolList> {
     const list = await requestTools((params) => this.rpc("tools/list", params, options));
+
     logger.debug(
       { serverName: this.name, toolCount: list.tools.length, sessionId: this._sessionId },
       "MCP tools listed",
@@ -333,6 +336,7 @@ export class LegacyConnection implements MCPConnection {
   ): Promise<MCPCallToolResult> {
     const rawResult = await this.rpc("tools/call", { name: tool.name, arguments: args }, options);
     const result = MCPCallToolResultSchema.parse(rawResult);
+
     logger.debug({ serverName: this.name, toolName: tool.name, sessionId: this._sessionId }, "MCP tool called");
     return result;
   }

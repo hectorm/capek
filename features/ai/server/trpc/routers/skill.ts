@@ -269,7 +269,7 @@ export const skillRouter = createTRPCRouter({
           const deleted = await trx
             .deleteFrom("aiSkills")
             .where("id", "=", input.id)
-            .returning(["id"])
+            .returning("id")
             .executeTakeFirst();
 
           if (!deleted) {

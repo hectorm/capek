@@ -29,7 +29,7 @@ export class ChatAnswerError extends Error {
   }
 }
 
-export interface ChatStore {
+interface ChatStore {
   sessions: Ref<ChatSession[]>;
   currentSessionId: Ref<string | null>;
   messages: ShallowRef<Map<string, ChatMessage[]>>;

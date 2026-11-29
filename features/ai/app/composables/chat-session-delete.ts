@@ -7,7 +7,7 @@ import { AiPermissions } from "#layers/ai/shared/rbac";
 
 import ConfirmDeleteModal from "#layers/core/app/components/ui/ConfirmDeleteModal.vue";
 
-export type ChatSessionDelete = (session: { id: string; title: string }) => Promise<boolean>;
+type ChatSessionDelete = (session: { id: string; title: string }) => Promise<boolean>;
 
 const chatSessionDeletePermissions = [AiPermissions.ChatDeleteAll, AiPermissions.ChatDeleteOwn];
 

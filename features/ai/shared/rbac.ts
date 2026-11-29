@@ -68,7 +68,7 @@ export const AiPermissions = {
   AgentExecutionUpdateOwn: "ai_agent_execution:update:own",
 } as const;
 
-export type AiPermissionName = (typeof AiPermissions)[keyof typeof AiPermissions];
+type AiPermissionName = (typeof AiPermissions)[keyof typeof AiPermissions];
 
 declare module "#layers/core/shared/rbac" {
   interface PermissionRegistry {

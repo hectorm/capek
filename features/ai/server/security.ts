@@ -8,12 +8,38 @@ import {
   SkillResource,
 } from "#layers/ai/server/lib/resources";
 import {
+  actionAccess,
   hasAccess,
   isOwner,
   protectTable,
+  resourceAccess,
   scopedSelectPolicy,
   sharedResourcePolicies,
 } from "#layers/core/server/lib/database/security";
+
+const OWN_SESSION = "ai_chat_sessions.user_id = (SELECT security.user_id())";
+const OWN_EXECUTION = "ai_agent_executions.user_id = (SELECT security.user_id())";
+
+// Users only change the messages that they wrote
+const OWN_USER_MESSAGE = `(
+  ai_chat_messages.role = 'user'
+  AND ${isOwner(ChatResource, "ai_chat_messages.session_id")}
+)`;
+
+// The permission to create chats stands for running an agent
+const CAN_RUN_AGENTS = "(SELECT security.can_any(ARRAY['ai_chat:create']))";
+
+// The server keeps the executions of the user up to date
+const CAN_UPDATE_EXECUTION = `(
+  ${actionAccess(AgentExecutionResource.type, "update", OWN_EXECUTION)}
+  OR (${OWN_EXECUTION} AND (SELECT security.is_trusted_write()))
+)`;
+
+const CAN_WRITE_CHAT_FILES = actionAccess(
+  ChatResource.type,
+  "update",
+  isOwner(ChatResource, "ai_chat_session_vfs.session_id"),
+);
 
 const chatSelectPolicies = (table: string, own: string): string[] => [
   `
@@ -27,14 +53,6 @@ const chatSelectPolicies = (table: string, own: string): string[] => [
   scopedSelectPolicy(table, ChatResource.type, own),
 ];
 
-const CAN_WRITE_CHAT_FILES = `
-  (SELECT security.can_any(ARRAY['ai_chat:update:all']))
-  OR (
-    (SELECT security.can_any(ARRAY['ai_chat:update:own']))
-    AND ${isOwner(ChatResource, "ai_chat_session_vfs.session_id")}
-  )
-`;
-
 export const aiSecurity: SecurityDefinition = {
   ownedResources: [ChatResource, AgentExecutionResource],
   sharedResources: [AgentResource, LlmProviderResource, McpServerResource, SkillResource],
@@ -45,7 +63,6 @@ export const aiSecurity: SecurityDefinition = {
       RETURNS BOOLEAN
       LANGUAGE SQL
       STABLE
-      SECURITY DEFINER
       SET search_path = pg_catalog, public
       AS $$
         SELECT CASE resource_type
@@ -65,7 +82,6 @@ export const aiSecurity: SecurityDefinition = {
       RETURNS BOOLEAN
       LANGUAGE SQL
       STABLE
-      SECURITY DEFINER
       SET search_path = pg_catalog, public
       AS $$
         SELECT EXISTS (
@@ -78,44 +94,30 @@ export const aiSecurity: SecurityDefinition = {
 
     // Chat Sessions
     ...protectTable("ai_chat_sessions"),
-    ...chatSelectPolicies("ai_chat_sessions", "ai_chat_sessions.user_id = (SELECT security.user_id())"),
+    ...chatSelectPolicies("ai_chat_sessions", OWN_SESSION),
     `
       CREATE POLICY ai_chat_sessions_insert ON public.ai_chat_sessions
         FOR INSERT
         WITH CHECK (
-          user_id = (SELECT security.user_id())
+          ${OWN_SESSION}
           AND (SELECT security.can_any(ARRAY['ai_chat:create']))
           -- Requires use permission on the agent being attached
           AND (
             agent_id IS NULL
-            OR (SELECT security.can_any(ARRAY['ai_agent:use:all']))
-            OR (
-              (SELECT security.can_any(ARRAY['ai_agent:use:own']))
-              AND ${hasAccess(AgentResource, "ai_chat_sessions.agent_id")}
-            )
+            OR ${resourceAccess(AgentResource, "use", "ai_chat_sessions.agent_id")}
           )
         );
     `,
     `
       CREATE POLICY ai_chat_sessions_update ON public.ai_chat_sessions
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:update:all']))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_chat:update:own'])))
-        )
+        USING ${actionAccess(ChatResource.type, "update", OWN_SESSION)}
         WITH CHECK (
-          (
-            (SELECT security.can_any(ARRAY['ai_chat:update:all']))
-            OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_chat:update:own'])))
-          )
+          ${actionAccess(ChatResource.type, "update", OWN_SESSION)}
           -- Requires use permission on the agent being attached
           AND (
             agent_id IS NULL
-            OR (SELECT security.can_any(ARRAY['ai_agent:use:all']))
-            OR (
-              (SELECT security.can_any(ARRAY['ai_agent:use:own']))
-              AND ${hasAccess(AgentResource, "ai_chat_sessions.agent_id")}
-            )
+            OR ${resourceAccess(AgentResource, "use", "ai_chat_sessions.agent_id")}
             OR security.ai_chat_session_has_agent(id, agent_id)
           )
         );
@@ -123,10 +125,7 @@ export const aiSecurity: SecurityDefinition = {
     `
       CREATE POLICY ai_chat_sessions_delete ON public.ai_chat_sessions
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:delete:all']))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_chat:delete:own'])))
-        );
+        USING ${actionAccess(ChatResource.type, "delete", OWN_SESSION)};
     `,
 
     // Chat Messages
@@ -145,23 +144,13 @@ export const aiSecurity: SecurityDefinition = {
     `
       CREATE POLICY ai_chat_messages_update ON public.ai_chat_messages
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:update:all']))
-          -- Users can only update their own 'user' role messages (not AI responses)
-          OR ((SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND role = 'user' AND ${isOwner(ChatResource, "ai_chat_messages.session_id")})
-        )
-        WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_chat:update:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND role = 'user' AND ${isOwner(ChatResource, "ai_chat_messages.session_id")})
-        );
+        USING ${actionAccess(ChatResource.type, "update", OWN_USER_MESSAGE)}
+        WITH CHECK ${actionAccess(ChatResource.type, "update", OWN_USER_MESSAGE)};
     `,
     `
       CREATE POLICY ai_chat_messages_delete ON public.ai_chat_messages
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:delete:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_chat:delete:own'])) AND ${isOwner(ChatResource, "ai_chat_messages.session_id")})
-        );
+        USING ${actionAccess(ChatResource.type, "delete", isOwner(ChatResource, "ai_chat_messages.session_id"))};
     `,
 
     // Chat Session VFS
@@ -171,18 +160,18 @@ export const aiSecurity: SecurityDefinition = {
     `
       CREATE POLICY ai_chat_session_vfs_insert ON public.ai_chat_session_vfs
         FOR INSERT
-        WITH CHECK (${CAN_WRITE_CHAT_FILES});
+        WITH CHECK ${CAN_WRITE_CHAT_FILES};
     `,
     `
       CREATE POLICY ai_chat_session_vfs_update ON public.ai_chat_session_vfs
         FOR UPDATE
-        USING (${CAN_WRITE_CHAT_FILES})
-        WITH CHECK (${CAN_WRITE_CHAT_FILES});
+        USING ${CAN_WRITE_CHAT_FILES}
+        WITH CHECK ${CAN_WRITE_CHAT_FILES};
     `,
     `
       CREATE POLICY ai_chat_session_vfs_delete ON public.ai_chat_session_vfs
         FOR DELETE
-        USING (${CAN_WRITE_CHAT_FILES});
+        USING ${CAN_WRITE_CHAT_FILES};
     `,
 
     // Chat Tables
@@ -227,11 +216,7 @@ export const aiSecurity: SecurityDefinition = {
       // Requires use permission on the LLM provider being assigned
       insertCheck: `
         llm_provider_id IS NULL
-        OR (SELECT security.can_any(ARRAY['ai_llm_provider:use:all']))
-        OR (
-          (SELECT security.can_any(ARRAY['ai_llm_provider:use:own']))
-          AND ${hasAccess(LlmProviderResource, "ai_agents.llm_provider_id")}
-        )
+        OR ${resourceAccess(LlmProviderResource, "use", "ai_agents.llm_provider_id")}
       `,
       // Requires use permission on the LLM provider being assigned
       updateCheck: `
@@ -265,24 +250,15 @@ export const aiSecurity: SecurityDefinition = {
         FOR INSERT
         WITH CHECK (
           -- Requires update permission on the agent
-          (
-            (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_mcp_servers.agent_id", ["editor"])})
-          )
+          ${resourceAccess(AgentResource, "update", "ai_agent_mcp_servers.agent_id")}
           -- Requires use permission on the MCP server being assigned
-          AND (
-            (SELECT security.can_any(ARRAY['ai_mcp_server:use:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_mcp_server:use:own'])) AND ${hasAccess(McpServerResource, "ai_agent_mcp_servers.mcp_server_id")})
-          )
+          AND ${resourceAccess(McpServerResource, "use", "ai_agent_mcp_servers.mcp_server_id")}
         );
     `,
     `
       CREATE POLICY ai_agent_mcp_servers_delete ON public.ai_agent_mcp_servers
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_mcp_servers.agent_id", ["editor"])})
-        );
+        USING ${resourceAccess(AgentResource, "update", "ai_agent_mcp_servers.agent_id")};
     `,
 
     // Agent Skills
@@ -303,24 +279,15 @@ export const aiSecurity: SecurityDefinition = {
         FOR INSERT
         WITH CHECK (
           -- Requires update permission on the agent
-          (
-            (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_skills.agent_id", ["editor"])})
-          )
+          ${resourceAccess(AgentResource, "update", "ai_agent_skills.agent_id")}
           -- Requires use permission on the skill being assigned
-          AND (
-            (SELECT security.can_any(ARRAY['ai_skill:use:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_skill:use:own'])) AND ${hasAccess(SkillResource, "ai_agent_skills.skill_id")})
-          )
+          AND ${resourceAccess(SkillResource, "use", "ai_agent_skills.skill_id")}
         );
     `,
     `
       CREATE POLICY ai_agent_skills_delete ON public.ai_agent_skills
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_skills.agent_id", ["editor"])})
-        );
+        USING ${resourceAccess(AgentResource, "update", "ai_agent_skills.agent_id")};
     `,
 
     // Agent Tool Resources
@@ -341,10 +308,7 @@ export const aiSecurity: SecurityDefinition = {
         FOR INSERT
         WITH CHECK (
           -- Requires update permission on the agent
-          (
-            (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_tool_resources.agent_id", ["editor"])})
-          )
+          ${resourceAccess(AgentResource, "update", "ai_agent_tool_resources.agent_id")}
           -- Requires use permission on the resource being assigned
           AND (
             (SELECT security.can_any(ARRAY[resource_type || ':use:all']))
@@ -355,10 +319,7 @@ export const aiSecurity: SecurityDefinition = {
     `
       CREATE POLICY ai_agent_tool_resources_delete ON public.ai_agent_tool_resources
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_agent_tool_resources.agent_id", ["editor"])})
-        );
+        USING ${resourceAccess(AgentResource, "update", "ai_agent_tool_resources.agent_id")};
     `,
 
     // Triage Specialists
@@ -379,24 +340,15 @@ export const aiSecurity: SecurityDefinition = {
         FOR INSERT
         WITH CHECK (
           -- Requires update permission on the triage agent
-          (
-            (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_triage_specialists.triage_agent_id", ["editor"])})
-          )
+          ${resourceAccess(AgentResource, "update", "ai_triage_specialists.triage_agent_id")}
           -- Requires use permission on the specialist agent being assigned
-          AND (
-            (SELECT security.can_any(ARRAY['ai_agent:use:all']))
-            OR ((SELECT security.can_any(ARRAY['ai_agent:use:own'])) AND ${hasAccess(AgentResource, "ai_triage_specialists.specialist_agent_id")})
-          )
+          AND ${resourceAccess(AgentResource, "use", "ai_triage_specialists.specialist_agent_id")}
         );
     `,
     `
       CREATE POLICY ai_triage_specialists_delete ON public.ai_triage_specialists
         FOR DELETE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_agent:update:all']))
-          OR ((SELECT security.can_any(ARRAY['ai_agent:update:own'])) AND ${hasAccess(AgentResource, "ai_triage_specialists.triage_agent_id", ["editor"])})
-        );
+        USING ${resourceAccess(AgentResource, "update", "ai_triage_specialists.triage_agent_id")};
     `,
 
     // Agent Executions
@@ -406,23 +358,17 @@ export const aiSecurity: SecurityDefinition = {
         FOR SELECT
         USING (
           (SELECT security.can_any(ARRAY['ai_agent_execution:read:all', 'ai_agent_execution:list:all']))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_agent_execution:read:own', 'ai_agent_execution:list:own'])))
+          OR (${OWN_EXECUTION} AND (SELECT security.can_any(ARRAY['ai_agent_execution:read:own', 'ai_agent_execution:list:own'])))
         );
     `,
     `
       CREATE POLICY ai_agent_executions_insert ON public.ai_agent_executions
         FOR INSERT
         WITH CHECK (
-          user_id = (SELECT security.user_id())
-          AND (SELECT security.can_any(ARRAY['ai_chat:create']))
+          ${OWN_EXECUTION}
+          AND ${CAN_RUN_AGENTS}
           -- Requires use permission on the agent being executed
-          AND (
-            (SELECT security.can_any(ARRAY['ai_agent:use:all']))
-            OR (
-              (SELECT security.can_any(ARRAY['ai_agent:use:own']))
-              AND ${hasAccess(AgentResource, "ai_agent_executions.agent_id")}
-            )
-          )
+          AND ${resourceAccess(AgentResource, "use", "ai_agent_executions.agent_id")}
           -- Requires ownership of the chat session
           AND (session_id IS NULL OR ${isOwner(ChatResource, "ai_agent_executions.session_id")})
         );
@@ -430,17 +376,8 @@ export const aiSecurity: SecurityDefinition = {
     `
       CREATE POLICY ai_agent_executions_update ON public.ai_agent_executions
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_agent_execution:update:all']))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_agent_execution:update:own'])))
-          -- The server keeps the executions of the user up to date
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.is_trusted_write()))
-        )
-        WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_agent_execution:update:all']))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['ai_agent_execution:update:own'])))
-          OR (user_id = (SELECT security.user_id()) AND (SELECT security.is_trusted_write()))
-        );
+        USING ${CAN_UPDATE_EXECUTION}
+        WITH CHECK ${CAN_UPDATE_EXECUTION};
     `,
 
     // Agent Code Executions
@@ -457,18 +394,14 @@ export const aiSecurity: SecurityDefinition = {
       CREATE POLICY ai_agent_code_executions_insert ON public.ai_agent_code_executions
         FOR INSERT
         WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_chat:create'])) AND ${isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id")}
+          ${CAN_RUN_AGENTS} AND ${isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id")}
         );
     `,
     `
       CREATE POLICY ai_agent_code_executions_update ON public.ai_agent_code_executions
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND ${isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id")}
-        )
-        WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND ${isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id")}
-        );
+        USING ${actionAccess(AgentExecutionResource.type, "update", isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id"))}
+        WITH CHECK ${actionAccess(AgentExecutionResource.type, "update", isOwner(AgentExecutionResource, "ai_agent_code_executions.execution_id"))};
     `,
 
     // Agent Tool Calls
@@ -485,18 +418,14 @@ export const aiSecurity: SecurityDefinition = {
       CREATE POLICY ai_agent_tool_calls_insert ON public.ai_agent_tool_calls
         FOR INSERT
         WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_chat:create'])) AND ${isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id")}
+          ${CAN_RUN_AGENTS} AND ${isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id")}
         );
     `,
     `
       CREATE POLICY ai_agent_tool_calls_update ON public.ai_agent_tool_calls
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND ${isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id")}
-        )
-        WITH CHECK (
-          (SELECT security.can_any(ARRAY['ai_chat:update:own'])) AND ${isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id")}
-        );
+        USING ${actionAccess(AgentExecutionResource.type, "update", isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id"))}
+        WITH CHECK ${actionAccess(AgentExecutionResource.type, "update", isOwner(AgentExecutionResource, "ai_agent_tool_calls.execution_id"))};
     `,
   ],
 };

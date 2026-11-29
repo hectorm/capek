@@ -165,7 +165,7 @@ export class AgentExecutor {
             role: "user",
             content: this.config.message,
           })
-          .returning(["id"])
+          .returning("id")
           .executeTakeFirstOrThrow();
 
         const execution = await trx
@@ -179,7 +179,7 @@ export class AgentExecutor {
             startedAt: this.startedAt,
             lastActivityAt: this.startedAt,
           })
-          .returning(["id"])
+          .returning("id")
           .executeTakeFirstOrThrow();
 
         this.executionId = execution.id;
@@ -274,7 +274,7 @@ export class AgentExecutor {
       },
     ];
 
-    // Triage uses conversation text to choose a specialist. Specialists handle tool calls
+    // Triage reads only the conversation text and leaves the tool calls to the specialist that it chooses
     const context = await this.buildContext(agent, { toolCalls: false });
     const items: LlmItem[] = [{ type: "message", role: "system", content: triageInstructions }, ...context];
 
@@ -341,14 +341,14 @@ export class AgentExecutor {
         }),
     );
 
-    const mcpServerBindings: MCPServerBinding[] = mcpServers.map((s) => ({
-      id: s.id,
-      name: s.name,
-      url: s.url,
-      headers: s.headers,
-      stateful: s.stateful,
-      toolCallTimeoutSec: s.toolCallTimeoutSec,
-      tools: s.cachedTools,
+    const mcpServerBindings: MCPServerBinding[] = mcpServers.map((server) => ({
+      id: server.id,
+      name: server.name,
+      url: server.url,
+      headers: server.headers,
+      stateful: server.stateful,
+      toolCallTimeoutSec: server.toolCallTimeoutSec,
+      tools: server.cachedTools,
     }));
 
     const skillBindings: SkillBinding[] = agent.type === "specialist" ? await this.loadAgentSkills(agent.id) : [];
@@ -529,7 +529,7 @@ export class AgentExecutor {
 
     if (!agentTool) {
       const errorMessage = `Tool "${toolName}" not found`;
-      logger.error({ toolName, executionId: this.executionId }, "Tool not found");
+      logger.warn({ toolName, executionId: this.executionId }, "Tool not found");
       await this.saveToolCall(functionCall, null, null, errorMessage);
       items.push({ type: "function_call_output", call_id: functionCall.call_id, output: `Error: ${errorMessage}` });
       return;
@@ -816,7 +816,7 @@ export class AgentExecutor {
           errorMessage: errorMessage === null ? null : truncate(errorMessage, agent.maxToolResponseChars),
           executionMs,
         })
-        .returning(["id"])
+        .returning("id")
         .executeTakeFirstOrThrow();
 
       return codeExecution.id;
@@ -891,6 +891,7 @@ export class AgentExecutor {
     if (rows.length === 0) {
       return rows;
     }
+
     const ids = rows.map((row) => row.id);
     const usable = new Set(await withUserTransaction(this.config.user, (trx) => usableResourceIds(trx, resource, ids)));
     return rows.filter((row) => usable.has(row.id));
@@ -915,11 +916,11 @@ export class AgentExecutor {
       .execute();
     const servers = await this.filterUsable(McpServerResource, assigned);
 
-    return servers.map((s) => {
-      const parsed = z.array(MCPToolSchema).safeParse(s.cachedTools);
+    return servers.map((server) => {
+      const parsed = z.array(MCPToolSchema).safeParse(server.cachedTools);
       return {
-        ...s,
-        headers: decryptMcpServerHeaders(s.headers),
+        ...server,
+        headers: decryptMcpServerHeaders(server.headers),
         cachedTools: parsed.success ? parsed.data : [],
       };
     });
@@ -942,15 +943,15 @@ export class AgentExecutor {
       .execute();
     const skills = await this.filterUsable(SkillResource, assigned);
 
-    return skills.map((s) => {
-      const parsed = OpenAIFunctionParametersSchema.safeParse(s.parameters);
+    return skills.map((skill) => {
+      const parsed = OpenAIFunctionParametersSchema.safeParse(skill.parameters);
       return {
-        id: s.id,
-        name: s.name,
-        description: s.description,
-        documentation: s.documentation,
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        documentation: skill.documentation,
         parameters: parsed.success ? parsed.data : { type: "object", properties: {}, required: [] },
-        code: s.code,
+        code: skill.code,
       };
     });
   }
@@ -978,12 +979,12 @@ export class AgentExecutor {
         cursor,
       });
 
-      for (const m of page.rows) {
-        const parsed = z.array(LlmItemSchema).safeParse(m.items);
+      for (const row of page.rows) {
+        const parsed = z.array(LlmItemSchema).safeParse(row.items);
         const message: LlmItem = {
           type: "message",
-          role: m.role as "user" | "assistant" | "system",
-          content: m.content,
+          role: row.role as "user" | "assistant" | "system",
+          content: row.content,
         };
         let items = options.toolCalls && parsed.success && parsed.data.length > 0 ? parsed.data : [message];
         // Keep the message text when its tool history exceeds the budget
@@ -1010,7 +1011,7 @@ export class AgentExecutor {
       .map((item) => item.content)
       .join("");
 
-    // Reasoning is local to this run. Replaying a tool call requires its output
+    // A later run replays neither the reasoning nor a tool call without its output
     const callIds = new Set(answer.filter((item) => item.type === "function_call_output").map((item) => item.call_id));
     const items = answer.filter(
       (item) => item.type !== "reasoning" && (item.type !== "function_call" || callIds.has(item.call_id)),
@@ -1036,7 +1037,7 @@ export class AgentExecutor {
             content,
             items: toJson(items),
           })
-          .returning(["id"])
+          .returning("id")
           .executeTakeFirstOrThrow();
 
         if (this.executionId) {
@@ -1118,7 +1119,7 @@ export class AgentExecutor {
       query = query.where("sessionId", "=", sessionId);
     }
 
-    const abandoned = await query.returning(["id"]).execute();
+    const abandoned = await query.returning("id").execute();
     return abandoned.length;
   }
 

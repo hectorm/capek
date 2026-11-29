@@ -8,7 +8,7 @@ import { SEARCH_SUGGESTION_LIMIT } from "#layers/core/shared/pagination";
 
 export type InvocableAgent = RouterOutputs["ai"]["agent"]["listInvocable"][number];
 
-export interface AgentStore {
+interface AgentStore {
   agents: Ref<InvocableAgent[]>;
   isLoaded: Ref<boolean>;
   hasAgents: ComputedRef<boolean>;

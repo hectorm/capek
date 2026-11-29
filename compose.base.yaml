@@ -101,8 +101,8 @@ services:
             roles: ["member"]
           - name: "hr"
             roles: ["member"]
-        datasources:
-          sources:
+        connectors:
+          connections:
             - name: "ClickHouse Playground"
               description: "Public datasets of the ClickHouse Playground."
               documentation: |
@@ -121,7 +121,7 @@ services:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators"]
+                  everyone: true
         ai:
           llmProviders:
             - name: "llama.cpp"
@@ -140,7 +140,7 @@ services:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators"]
+                  everyone: true
           skills:
             - name: "runBrowserScript"
               description: "Run browser automation scripts with Playwright"
@@ -196,7 +196,7 @@ services:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators"]
+                  everyone: true
           agents:
             - name: "Smart assistant"
               description: "An agent that routes user requests to the appropriate specialist agent."
@@ -214,7 +214,7 @@ services:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators", "finance", "sales", "marketing", "hr"]
+                  everyone: true
             - name: "General assistant"
               description: "A general-purpose assistant for a variety of tasks."
               instructions: >-
@@ -230,12 +230,12 @@ services:
               tools:
                 ai_charts: true
                 ai_tables: true
-                datasources: ["ClickHouse Playground"]
+                ai_connectors: ["ClickHouse Playground"]
               access:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators"]
+                  everyone: true
             - name: "Developer assistant"
               description: "An agent that helps with programming and software development tasks."
               instructions: >-
@@ -251,13 +251,13 @@ services:
               tools:
                 ai_charts: true
                 ai_tables: true
-                datasources: ["ClickHouse Playground"]
+                ai_connectors: ["ClickHouse Playground"]
               codeInterpreter: true
               access:
                 editors:
                   groups: ["administrators"]
                 users:
-                  groups: ["administrators"]
+                  everyone: true
       NUXT_LOG_LEVEL: "${NUXT_LOG_LEVEL:-debug}"
       NODE_TLS_REJECT_UNAUTHORIZED: "0" # for self-signed certs in dev
 

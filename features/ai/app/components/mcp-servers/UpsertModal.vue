@@ -32,7 +32,7 @@ import AccessFields from "#layers/core/app/components/ui/AccessFields.vue";
 import NumberParameterField from "#layers/core/app/components/ui/NumberParameterField.vue";
 import ResourceLoadError from "#layers/core/app/components/ui/ResourceLoadError.vue";
 
-type McpServerGetOutput = RouterOutputs["ai"]["mcpServer"]["read"];
+type McpServerReadOutput = RouterOutputs["ai"]["mcpServer"]["read"];
 type McpServerCreateInput = RouterInputs["ai"]["mcpServer"]["create"];
 type McpServerUpdateInput = RouterInputs["ai"]["mcpServer"]["update"];
 type McpServerCreateOrUpdateInput = McpServerCreateInput | McpServerUpdateInput;
@@ -42,7 +42,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  close: [{ mcpServer: McpServerGetOutput | null }];
+  close: [{ mcpServer: McpServerReadOutput | null }];
 }>();
 
 const i18n = useI18n();

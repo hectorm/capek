@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 
 import { fallbackChatTitle, LlmClient } from "#layers/ai/server/lib/llm/client";
 import { MCPManager } from "#layers/ai/server/lib/mcp/manager";
-import { ChatResource } from "#layers/ai/server/lib/resources";
+import { AgentResource, ChatResource } from "#layers/ai/server/lib/resources";
 import { decryptLlmProviderSecrets } from "#layers/ai/server/lib/secrets";
 import { AiPermissions } from "#layers/ai/shared/rbac";
 import { can } from "#layers/core/server/lib/authz/permissions";
@@ -103,7 +103,7 @@ export const chatSessionRouter = createTRPCRouter({
           if (input.agentId) {
             const agent = await trx
               .selectFrom("aiAgents")
-              .select(["greetingMessage"])
+              .select("greetingMessage")
               .where("id", "=", input.agentId)
               .executeTakeFirst();
             greetingMessage = agent?.greetingMessage ?? null;
@@ -192,49 +192,54 @@ export const chatSessionRouter = createTRPCRouter({
   generateTitle: authorizedProcedure([AiPermissions.ChatUpdateAll, AiPermissions.ChatUpdateOwn])
     .input(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
-      const { chatSession, agentId, firstUserMessageContent } = await withUserTransaction(ctx.user, async (trx) => {
-        const sessionRow = await trx
-          .selectFrom("aiChatSessions")
-          .leftJoin("aiAgents", "aiAgents.id", "aiChatSessions.agentId")
-          .select([
-            "aiChatSessions.id",
-            "aiChatSessions.userId",
-            "aiChatSessions.agentId",
-            "aiChatSessions.title",
-            "aiChatSessions.createdAt",
-            "aiChatSessions.updatedAt",
-            "aiAgents.id as accessibleAgentId",
-          ])
-          .where("aiChatSessions.id", "=", input.id)
-          .forUpdate("aiChatSessions")
-          .executeTakeFirst();
+      const { chatSession, agentId, firstUserMessageContent } = await withResourceTransaction(
+        ctx.user,
+        AgentResource.type,
+        "use",
+        async (trx) => {
+          const sessionRow = await trx
+            .selectFrom("aiChatSessions")
+            .leftJoin("aiAgents", "aiAgents.id", "aiChatSessions.agentId")
+            .select([
+              "aiChatSessions.id",
+              "aiChatSessions.userId",
+              "aiChatSessions.agentId",
+              "aiChatSessions.title",
+              "aiChatSessions.createdAt",
+              "aiChatSessions.updatedAt",
+              "aiAgents.id as accessibleAgentId",
+            ])
+            .where("aiChatSessions.id", "=", input.id)
+            .forUpdate("aiChatSessions")
+            .executeTakeFirst();
 
-        if (!sessionRow?.accessibleAgentId) {
-          ctx.logger.warn({ sessionId: input.id }, "Chat session not found");
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Chat session not found or you don't have permission to update it",
-          });
-        }
+          if (!sessionRow?.accessibleAgentId) {
+            ctx.logger.warn({ sessionId: input.id }, "Chat session not found");
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Chat session not found or you don't have permission to update it",
+            });
+          }
 
-        const accessibleAgentId = sessionRow.accessibleAgentId;
-        const { accessibleAgentId: _accessibleAgentId, ...chatSessionRow } = sessionRow;
+          const accessibleAgentId = sessionRow.accessibleAgentId;
+          const { accessibleAgentId: _accessibleAgentId, ...chatSessionRow } = sessionRow;
 
-        const firstUserMessageRow = await trx
-          .selectFrom("aiChatMessages")
-          .select(["content"])
-          .where("sessionId", "=", input.id)
-          .where("role", "=", "user")
-          .orderBy("createdAt", "asc")
-          .limit(1)
-          .executeTakeFirst();
+          const firstUserMessageRow = await trx
+            .selectFrom("aiChatMessages")
+            .select("content")
+            .where("sessionId", "=", input.id)
+            .where("role", "=", "user")
+            .orderBy("createdAt", "asc")
+            .limit(1)
+            .executeTakeFirst();
 
-        return {
-          chatSession: chatSessionRow,
-          agentId: accessibleAgentId,
-          firstUserMessageContent: firstUserMessageRow?.content ?? null,
-        };
-      });
+          return {
+            chatSession: chatSessionRow,
+            agentId: accessibleAgentId,
+            firstUserMessageContent: firstUserMessageRow?.content ?? null,
+          };
+        },
+      );
 
       if (!firstUserMessageContent) {
         ctx.logger.debug({ sessionId: input.id }, "No user message found, title not generated");
@@ -311,7 +316,7 @@ export const chatSessionRouter = createTRPCRouter({
         const deleted = await trx
           .deleteFrom("aiChatSessions")
           .where("id", "=", input.id)
-          .returning(["id"])
+          .returning("id")
           .executeTakeFirst();
 
         if (!deleted) {

@@ -25,7 +25,7 @@ export const insertLlmProvider = async (
       ...encryptLlmProviderSecrets({ apiKey, headers: [] }),
       ...values,
     })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return row.id;
 };
@@ -47,7 +47,7 @@ export const insertMcpServer = async (
       cachedTools: JSON.stringify([]),
       ...values,
     })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return row.id;
 };
@@ -85,7 +85,7 @@ export const insertAgent = async (
       maxToolPartsChars: null,
       ...values,
     })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return row.id;
 };
@@ -98,7 +98,7 @@ export const insertSkill = async (
   const row = await db
     .insertInto("aiSkills")
     .values({ name, description: "", documentation: null, code: null, ...values })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return row.id;
 };
@@ -111,7 +111,7 @@ export const insertChatSession = async (
   const row = await db
     .insertInto("aiChatSessions")
     .values({ userId, agentId: null, title: "", ...values })
-    .returning(["id"])
+    .returning("id")
     .executeTakeFirstOrThrow();
   return row.id;
 };

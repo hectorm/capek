@@ -215,7 +215,7 @@ const executions = ({ sessionId }: TestChat): Promise<Pick<AgentExecution, "stat
 };
 
 const tables = ({ sessionId }: TestChat): Promise<Pick<ChatTable, "id">[]> => {
-  return db.selectFrom("aiChatTables").select(["id"]).where("sessionId", "=", sessionId).execute();
+  return db.selectFrom("aiChatTables").select("id").where("sessionId", "=", sessionId).execute();
 };
 
 const notesToolCalls = ({
@@ -494,7 +494,7 @@ describe("agent executor", () => {
     const message = await db
       .insertInto("aiChatMessages")
       .values({ sessionId: chat.sessionId, role: "assistant", content: "" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     await db
       .insertInto("aiChatTables")
@@ -629,7 +629,7 @@ describe("agent executor", () => {
       return db
         .insertInto("aiAgentExecutions")
         .values({ sessionId, agentId, userId: alice, status: "running", startedAt: lastActivityAt, lastActivityAt })
-        .returning(["id"])
+        .returning("id")
         .executeTakeFirstOrThrow();
     };
 

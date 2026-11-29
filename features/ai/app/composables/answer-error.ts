@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n";
 import { ChatAnswerError } from "#layers/ai/app/stores/chat";
 import { ChatStreamErrors } from "#layers/ai/shared/chat";
 
-export interface AnswerError {
+interface AnswerError {
   describeAnswerError: (error: unknown, fallback: string) => string;
 }
 

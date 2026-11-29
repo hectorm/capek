@@ -1,7 +1,8 @@
+import type { QuickJSAsyncWASMModule } from "quickjs-emscripten-core";
 import { parse } from "comment-parser";
+import { newQuickJSAsyncWASMModuleFromVariant } from "quickjs-emscripten-core";
 
 import type { OpenAIFunctionParameters } from "#layers/ai/shared/openai";
-import { getQuickJSModule } from "#layers/ai/server/lib/code/interpreter";
 import { useLogger } from "#layers/core/server/lib/logger";
 
 const logger = useLogger();
@@ -16,7 +17,7 @@ const TYPE_MAP: Record<string, string> = {
   object: "object",
 };
 
-export type ValidationResult = { valid: true } | { valid: false; error: string };
+type ValidationResult = { valid: true } | { valid: false; error: string };
 
 interface ParsedParameter {
   path: string[];
@@ -29,6 +30,8 @@ interface SkillParseResult {
   description: string;
   parameters: OpenAIFunctionParameters;
 }
+
+let quickJSModulePromise: Promise<QuickJSAsyncWASMModule> | undefined;
 
 export const parseSkillParameters = (code: string): SkillParseResult | null => {
   const parsed = parse(code);
@@ -77,8 +80,10 @@ export const validateSkillJSDoc = (code: string): ValidationResult => {
 
 export const validateSkillSyntax = async (code: string): Promise<ValidationResult> => {
   try {
-    const quickJS = await getQuickJSModule();
-    const runtime = quickJS.newRuntime();
+    quickJSModulePromise ??= import("@jitl/quickjs-wasmfile-release-asyncify").then((variant) => {
+      return newQuickJSAsyncWASMModuleFromVariant(variant.default);
+    });
+    const runtime = (await quickJSModulePromise).newRuntime();
 
     runtime.setMemoryLimit(VALIDATION_MAX_MEMORY_BYTES);
     const deadline = Date.now() + VALIDATION_TIMEOUT_MS;
@@ -92,6 +97,7 @@ export const validateSkillSyntax = async (code: string): Promise<ValidationResul
       if (result.error) {
         const error: unknown = context.dump(result.error);
         result.error.dispose();
+
         logger.warn({ error }, "Skill syntax validation failed");
         return { valid: false, error: "Invalid syntax" };
       }
@@ -163,8 +169,8 @@ const buildNestedSchema = (params: ParsedParameter[]): OpenAIFunctionParameters 
 
   const topLevelParams = new Map<string, ParsedParameter[]>();
 
-  for (const param of params) {
-    const rootKey = param.path[0];
+  for (const parameter of params) {
+    const rootKey = parameter.path[0];
     if (!rootKey) {
       continue;
     }
@@ -174,7 +180,7 @@ const buildNestedSchema = (params: ParsedParameter[]): OpenAIFunctionParameters 
       paramsArray = [];
       topLevelParams.set(rootKey, paramsArray);
     }
-    paramsArray.push(param);
+    paramsArray.push(parameter);
   }
 
   for (const [rootKey, relatedParams] of topLevelParams) {
@@ -183,9 +189,9 @@ const buildNestedSchema = (params: ParsedParameter[]): OpenAIFunctionParameters 
 
     if (nestedParams.length > 0) {
       const nestedSchema = buildNestedSchema(
-        nestedParams.map((p) => ({
-          ...p,
-          path: p.path.slice(1),
+        nestedParams.map((nested) => ({
+          ...nested,
+          path: nested.path.slice(1),
         })),
       );
 
@@ -199,16 +205,16 @@ const buildNestedSchema = (params: ParsedParameter[]): OpenAIFunctionParameters 
         required.push(rootKey);
       }
     } else {
-      const param = singleLevelParams.at(0);
-      if (param !== undefined) {
-        const parsedType = parseJSDocType(param.type);
+      const parameter = singleLevelParams.at(0);
+      if (parameter !== undefined) {
+        const parsedType = parseJSDocType(parameter.type);
 
         properties[rootKey] = {
           ...parsedType,
-          ...(param.description ? { description: param.description } : {}),
+          ...(parameter.description ? { description: parameter.description } : {}),
         };
 
-        if (param.required) {
+        if (parameter.required) {
           required.push(rootKey);
         }
       }

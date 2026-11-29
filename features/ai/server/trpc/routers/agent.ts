@@ -11,7 +11,7 @@ import { LlmClient } from "#layers/ai/server/lib/llm/client";
 import { AgentResource, LlmProviderResource } from "#layers/ai/server/lib/resources";
 import { decryptLlmProviderSecrets } from "#layers/ai/server/lib/secrets";
 import { getToolProviders, syncAgentToolResources } from "#layers/ai/server/lib/tools";
-import { hasToolResources } from "#layers/ai/server/lib/tools/define";
+import { hasToolResources, listToolResources } from "#layers/ai/server/lib/tools/define";
 import {
   AgentExecutorParametersSchema,
   AgentSettingsSchema,
@@ -19,8 +19,7 @@ import {
   NewAgentSettingsSchema,
 } from "#layers/ai/shared/agent";
 import { AiPermissions } from "#layers/ai/shared/rbac";
-import { canAny } from "#layers/core/server/lib/authz/permissions";
-import { grantResourceAccess, listResources, usableResourceIds } from "#layers/core/server/lib/authz/resources";
+import { grantResourceAccess, resourceAccessFilter, usableResourceIds } from "#layers/core/server/lib/authz/resources";
 import { useDb, withResourceTransaction, withUserTransaction } from "#layers/core/server/lib/database";
 import { isForeignKeyViolation, isRLSViolation, isUniqueViolation } from "#layers/core/server/lib/database/errors";
 import { syncLinks } from "#layers/core/server/lib/database/links";
@@ -90,7 +89,7 @@ const checkSpecialists = async (
 
   const current = await trx
     .selectFrom("aiTriageSpecialists")
-    .select(["specialistAgentId"])
+    .select("specialistAgentId")
     .where("triageAgentId", "=", agent.id)
     .execute();
   const newIds = [...new Set(specialistIds)].filter((id) => !current.some((c) => c.specialistAgentId === id));
@@ -112,6 +111,38 @@ const checkSpecialists = async (
   }
 };
 
+const checkToolResources = async (
+  trx: Kysely<Database>,
+  agentId: string,
+  provider: ResourceToolProvider,
+  resourceIds: readonly string[],
+): Promise<void> => {
+  // A provider without its own listing accepts every resource of its type
+  if (!provider.listResources || resourceIds.length === 0) {
+    return;
+  }
+
+  const current = await trx
+    .selectFrom("aiAgentToolResources")
+    .select("resourceId")
+    .where("agentId", "=", agentId)
+    .where("resourceType", "=", provider.resource.type)
+    .execute();
+  const assigned = new Set(current.map((c) => c.resourceId));
+  const newIds = [...new Set(resourceIds.map((id) => id.toLowerCase()))].filter((id) => !assigned.has(id));
+  if (newIds.length === 0) {
+    return;
+  }
+
+  const available = await provider.listResources(trx, { ids: newIds });
+  if (available.length !== newIds.length) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "One or more tool resources are unavailable",
+    });
+  }
+};
+
 const syncAgentAssignments = async (
   trx: Kysely<Database>,
   agent: { id: string; type: string },
@@ -124,8 +155,10 @@ const syncAgentAssignments = async (
   if (skillIds) {
     await syncLinks(trx, "ai_agent_skills", { agent_id: agentId }, "skill_id", skillIds);
   }
-  for (const [provider, resourceIds] of Object.entries(toolResources ?? {})) {
-    await syncAgentToolResources(trx, agentId, requireResourceToolProvider(provider), resourceIds);
+  for (const [providerName, resourceIds] of Object.entries(toolResources ?? {})) {
+    const provider = requireResourceToolProvider(providerName);
+    await checkToolResources(trx, agentId, provider, resourceIds);
+    await syncAgentToolResources(trx, agentId, provider, resourceIds);
   }
   if (specialistIds) {
     await checkSpecialists(trx, agent, specialistIds);
@@ -187,7 +220,7 @@ export const agentRouter = createTRPCRouter({
         const db = await useDb();
         const llmProvider = await db
           .selectFrom("aiLlmProviders")
-          .select(["name"])
+          .select("name")
           .where("id", "=", agent.llmProviderId)
           .executeTakeFirst();
         llmProviderName = llmProvider?.name ?? null;
@@ -365,7 +398,7 @@ export const agentRouter = createTRPCRouter({
         const db = await useDb();
         const llmProvider = await db
           .selectFrom("aiLlmProviders")
-          .select(["name"])
+          .select("name")
           .where("id", "=", agent.llmProviderId)
           .executeTakeFirst();
         llmProviderName = llmProvider?.name ?? null;
@@ -493,7 +526,7 @@ export const agentRouter = createTRPCRouter({
         const db = await useDb();
         const llmProvider = await db
           .selectFrom("aiLlmProviders")
-          .select(["name"])
+          .select("name")
           .where("id", "=", agent.llmProviderId)
           .executeTakeFirst();
         llmProviderName = llmProvider?.name ?? null;
@@ -510,7 +543,7 @@ export const agentRouter = createTRPCRouter({
           const deleted = await trx
             .deleteFrom("aiAgents")
             .where("id", "=", input.id)
-            .returning(["id"])
+            .returning("id")
             .executeTakeFirst();
 
           if (!deleted) {
@@ -550,10 +583,11 @@ export const agentRouter = createTRPCRouter({
       }),
     )
     .query(async ({ ctx, input }) => {
-      return withUserTransaction(ctx.user, async (trx) => {
+      return withResourceTransaction(ctx.user, AgentResource.type, "use", async (trx) => {
         let query = trx
           .selectFrom("aiAgents")
           .select(["aiAgents.id", "aiAgents.name", "aiAgents.description", "aiAgents.type", "aiAgents.priority"])
+          .where(resourceAccessFilter(ctx.user, AgentResource, "use", `${AgentResource.table}.id`))
           .where("aiAgents.llmProviderId", "is not", null)
           .where((eb) => {
             return eb.exists(
@@ -564,23 +598,6 @@ export const agentRouter = createTRPCRouter({
                 .where("aiAgentAccess.role", "=", "user"),
             );
           });
-
-        if (!canAny(ctx.user, [AiPermissions.AgentUseAll])) {
-          query = query.where((eb) => {
-            return eb.exists(
-              eb
-                .selectFrom("aiAgentAccess")
-                .select("aiAgentAccess.id")
-                .whereRef("aiAgentAccess.agentId", "=", "aiAgents.id")
-                .where((eb2) => {
-                  return eb2.or([
-                    eb2("aiAgentAccess.userId", "=", ctx.user.id),
-                    ...(ctx.user.groups.length > 0 ? [eb2("aiAgentAccess.groupId", "in", ctx.user.groups)] : []),
-                  ]);
-                }),
-            );
-          });
-        }
 
         if (input.id) {
           query = query.where("aiAgents.id", "=", input.id);
@@ -717,8 +734,9 @@ export const agentRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const provider = requireResourceToolProvider(input.provider);
 
-      return withUserTransaction(ctx.user, async (trx) => {
-        const resources = await listResources(trx, provider.resource, { search: input.search, limit: input.limit });
+      return withResourceTransaction(ctx.user, provider.resource.type, "use", async (trx) => {
+        const resources = await listToolResources(trx, provider, { search: input.search, limit: input.limit });
+
         ctx.logger.debug({ provider: provider.name }, "Tool resource list retrieved");
         return resources;
       });
@@ -753,7 +771,7 @@ export const agentRouter = createTRPCRouter({
         const ids = assigned
           .filter((resource) => resource.resourceType === provider.resource.type)
           .map((resource) => resource.resourceId);
-        for (const resource of await listResources(db, provider.resource, { ids })) {
+        for (const resource of await listToolResources(db, provider, { ids })) {
           resources.push({ provider: provider.name, ...resource });
         }
       }

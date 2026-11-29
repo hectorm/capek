@@ -67,7 +67,7 @@ const apis: Record<LlmProviderApiType, LlmClientApi> = {
   },
 };
 
-export interface LlmClientOptions {
+interface LlmClientOptions {
   apiUrl: string;
   apiType?: LlmProviderApiType | null;
   apiKey?: string;
@@ -209,6 +209,7 @@ export class LlmClient {
       return { success: true };
     } catch (error) {
       const message = describeError(error);
+
       logger.warn({ error: message }, "LLM provider test failed");
       return { success: false, error: message };
     }
@@ -237,6 +238,7 @@ export class LlmClient {
       return { success: true };
     } catch (error) {
       const message = describeError(error);
+
       logger.warn({ error: message }, "LLM model test failed");
       return { success: false, error: message };
     }

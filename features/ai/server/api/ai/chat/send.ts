@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
 
       const activeExecution = await trx
         .selectFrom("aiAgentExecutions")
-        .select(["id"])
+        .select("id")
         .where("sessionId", "=", sessionId)
         .where("status", "=", "running")
         .executeTakeFirst();

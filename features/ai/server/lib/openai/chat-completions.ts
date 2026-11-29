@@ -121,6 +121,7 @@ export const fromChatCompletionsStream = (stream: ReadableStream<Uint8Array>): R
       if (typeof rawChunk === "object" && rawChunk !== null && "error" in rawChunk) {
         throw failure((rawChunk.error as { message?: string } | null)?.message);
       }
+
       const parsed = OpenAIStreamChunkSchema.safeParse(rawChunk);
       if (!parsed.success) {
         return [];

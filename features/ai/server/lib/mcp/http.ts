@@ -25,7 +25,7 @@ const JSONRPCResponseSchema = z.object({
 
 type JSONRPCResponse = z.infer<typeof JSONRPCResponseSchema>;
 
-export interface MCPRequestOptions {
+interface MCPRequestOptions {
   headers: Headers;
   signal?: AbortSignal;
   timeoutMs?: number;

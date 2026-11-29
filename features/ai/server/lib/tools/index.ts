@@ -33,7 +33,7 @@ export const loadAgentToolsets = async (
     .select(["resourceType", "resourceId"])
     .where("agentId", "=", agentId)
     .execute();
-  const agent = await db.selectFrom("aiAgents").select(["toolProviders"]).where("id", "=", agentId).executeTakeFirst();
+  const agent = await db.selectFrom("aiAgents").select("toolProviders").where("id", "=", agentId).executeTakeFirst();
 
   return withUserTransaction(user, async (trx) => {
     const toolsets: AgentToolset[] = [];

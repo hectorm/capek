@@ -201,6 +201,11 @@ export default withNuxt(
           selector: "CallExpression[callee.name='useDb']",
           message: "Scope request database access with withUserTransaction.",
         },
+        {
+          selector: "ImportSpecifier[imported.name=/^(actionAccess|hasAccess|isGrantee)$/]",
+          message:
+            "Ask the policies with resourceAccess() or resourceAccessFilter() instead of repeating part of a rule.",
+        },
       ],
     },
   },

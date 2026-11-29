@@ -22,7 +22,7 @@ export const loadSessionWorkspace = async (
   await withResourceTransaction(user, ChatResource.type, "read", async (trx) => {
     const row = await trx
       .selectFrom("aiChatSessionVfs")
-      .select(["data"])
+      .select("data")
       .where("sessionId", "=", sessionId)
       .executeTakeFirst();
 

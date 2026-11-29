@@ -13,16 +13,6 @@ export const MCPServerParametersSchema = z.object({
     .nullish(),
 });
 
-export const MCPConfigSchema = z.record(
-  z.string(),
-  z.object({
-    type: z.literal("http"),
-    url: z.string(),
-  }),
-);
-
-export type MCPConfig = z.infer<typeof MCPConfigSchema>;
-
 export const MCPToolSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
@@ -41,9 +31,7 @@ export const MCPListToolsResultSchema = z.object({
   ttlMs: z.number().nullish(),
 });
 
-export type MCPListToolsResult = z.infer<typeof MCPListToolsResultSchema>;
-
-export const MCPContentSchema = z.object({
+const MCPContentSchema = z.object({
   type: z.string(),
   text: z.string().nullish(),
   mimeType: z.string().nullish(),
@@ -64,5 +52,3 @@ export const McpPingRequestSchema = z.object({
   method: z.literal("ping"),
   id: z.union([z.string(), z.number()]),
 });
-
-export type McpPingRequest = z.infer<typeof McpPingRequestSchema>;

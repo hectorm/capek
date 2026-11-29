@@ -21,13 +21,13 @@ interface IntegrationSetup {
 
 const integrationDirs = selection.enabled
   .map((name) => join(import.meta.dirname, "features", name, "tests/integration"))
-  .filter((dir) => existsSync(dir));
+  .filter((directory) => existsSync(directory));
 
 const setups = await Promise.all(
   integrationDirs
-    .filter((dir) => existsSync(join(dir, "setup.ts")))
-    .map(async (dir) => {
-      return ((await import(pathToFileURL(join(dir, "setup.ts")).href)) as { default: IntegrationSetup }).default;
+    .filter((directory) => existsSync(join(directory, "setup.ts")))
+    .map(async (directory) => {
+      return ((await import(pathToFileURL(join(directory, "setup.ts")).href)) as { default: IntegrationSetup }).default;
     }),
 );
 
@@ -53,9 +53,12 @@ const headers = Object.fromEntries(setups.flatMap((setup) => Object.entries(setu
 export default defineConfig({
   testDir: "./features/",
   testMatch: selection.enabled.map((name) => `features/${name}/tests/integration/**/*.spec.ts`),
+  testIgnore: selection.excludedFiles,
   metadata: { enabledFeatures: selection.enabled },
   outputDir: "./.cache/playwright/output/",
-  globalSetup: integrationDirs.map((dir) => join(dir, "global-setup.ts")).filter((file) => existsSync(file)),
+  globalSetup: integrationDirs
+    .map((directory) => join(directory, "global-setup.ts"))
+    .filter((file) => existsSync(file)),
   reporter: isCI ? [["dot"]] : [["list"], ["html", { outputFolder: "./.cache/playwright/report/", open: "never" }]],
   forbidOnly: isCI,
   workers: isCI ? 2 : undefined,

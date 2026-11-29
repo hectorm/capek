@@ -9,13 +9,12 @@ import { failure } from "#layers/ai/server/lib/errors";
 import { translateEventStream } from "#layers/ai/server/lib/llm/stream";
 import { AgentExecutorParameters } from "#layers/ai/shared/agent";
 import { AnthropicMessagesResponseSchema, AnthropicMessagesStreamEventSchema } from "#layers/ai/shared/anthropic";
+import { isRecord } from "#layers/core/shared/types";
 
 const toToolInput = (toolArguments: string): Record<string, unknown> => {
   try {
     const input: unknown = JSON.parse(toolArguments);
-    return typeof input === "object" && input !== null && !Array.isArray(input)
-      ? (input as Record<string, unknown>)
-      : {};
+    return isRecord(input) ? input : {};
   } catch {
     return {};
   }

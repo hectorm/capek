@@ -665,6 +665,9 @@ export default (): ReturnType<typeof enUS> => ({
         label: "Gráficos",
         description: "Habilitar gráficos para este agente",
       },
+      connectors: {
+        label: "Conexiones SQL",
+      },
       tables: {
         label: "Tablas",
         description: "Habilitar tablas para este agente",

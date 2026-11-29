@@ -11,7 +11,7 @@ export const OpenAIFunctionParametersSchema = z.object({
 
 export type OpenAIFunctionParameters = z.infer<typeof OpenAIFunctionParametersSchema>;
 
-export const OpenAIToolSchema = z.object({
+const OpenAIToolSchema = z.object({
   type: z.literal("function"),
   function: z.object({
     name: z.string(),
@@ -20,9 +20,7 @@ export const OpenAIToolSchema = z.object({
   }),
 });
 
-export type OpenAITool = z.infer<typeof OpenAIToolSchema>;
-
-export const OpenAIToolCallSchema = z.object({
+const OpenAIToolCallSchema = z.object({
   id: z.string(),
   type: z.literal("function").optional(),
   function: z.object({
@@ -34,7 +32,7 @@ export const OpenAIToolCallSchema = z.object({
 
 export type OpenAIToolCall = z.infer<typeof OpenAIToolCallSchema>;
 
-export const OpenAIMessageSchema = z.object({
+const OpenAIMessageSchema = z.object({
   role: z.enum(["system", "user", "assistant", "tool", "developer"]),
   content: z.string().nullish(),
   tool_calls: z.array(OpenAIToolCallSchema).nullish(),
@@ -85,9 +83,7 @@ export const OpenAICompletionResponseSchema = z.object({
     .min(1),
 });
 
-export type OpenAICompletionResponse = z.infer<typeof OpenAICompletionResponseSchema>;
-
-export const OpenAIStreamDeltaToolCallSchema = z.object({
+const OpenAIStreamDeltaToolCallSchema = z.object({
   index: z.number().nullish(),
   id: z.string().nullish(),
   type: z.literal("function").nullish(),
@@ -115,11 +111,9 @@ export const OpenAIStreamChunkSchema = z.object({
   ),
 });
 
-export type OpenAIStreamChunk = z.infer<typeof OpenAIStreamChunkSchema>;
-
 // Responses API
 
-export const OpenAIResponsesToolSchema = z.object({
+const OpenAIResponsesToolSchema = z.object({
   type: z.literal("function"),
   name: z.string(),
   description: z.string().optional(),
@@ -127,9 +121,7 @@ export const OpenAIResponsesToolSchema = z.object({
   strict: z.boolean().optional(),
 });
 
-export type OpenAIResponsesTool = z.infer<typeof OpenAIResponsesToolSchema>;
-
-export const OpenAIResponsesInputItemSchema = z.union([
+const OpenAIResponsesInputItemSchema = z.union([
   z.object({
     type: z.literal("message"),
     role: z.enum(["system", "user", "assistant", "developer"]),
@@ -173,7 +165,7 @@ export const OpenAIResponsesRequestSchema = z.object({
 
 export type OpenAIResponsesRequest = z.infer<typeof OpenAIResponsesRequestSchema>;
 
-export const OpenAIResponsesOutputItemSchema = z.object({
+const OpenAIResponsesOutputItemSchema = z.object({
   type: z.string(),
   content: z.array(z.object({ type: z.string(), text: z.string().nullish(), refusal: z.string().nullish() })).nullish(),
   encrypted_content: z.string().nullish(),
@@ -191,8 +183,6 @@ export const OpenAIResponsesResponseSchema = z.object({
   output: z.array(OpenAIResponsesOutputItemSchema),
 });
 
-export type OpenAIResponsesResponse = z.infer<typeof OpenAIResponsesResponseSchema>;
-
 export const OpenAIResponsesStreamEventSchema = z.object({
   type: z.string(),
   output_index: z.number().nullish(),
@@ -203,8 +193,6 @@ export const OpenAIResponsesStreamEventSchema = z.object({
   message: z.string().nullish(),
   error: z.object({ message: z.string().nullish() }).nullish(),
 });
-
-export type OpenAIResponsesStreamEvent = z.infer<typeof OpenAIResponsesStreamEventSchema>;
 
 // Models API
 
@@ -219,5 +207,3 @@ export const OpenAIModelsResponseSchema = z.object({
     }),
   ),
 });
-
-export type OpenAIModelsResponse = z.infer<typeof OpenAIModelsResponseSchema>;

@@ -13,7 +13,7 @@ const logger = useLogger();
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 
-export interface MCPIPCRequest {
+interface MCPIPCRequest {
   type: "callTool" | "cancelToolCall" | "cleanupSession" | "cleanupIdleSessions";
   requestId: string;
   server?: MCPToolServer;
@@ -22,7 +22,7 @@ export interface MCPIPCRequest {
   chatSessionId?: string;
 }
 
-export interface MCPIPCResponse {
+interface MCPIPCResponse {
   requestId: string;
   success: boolean;
   data?: unknown;

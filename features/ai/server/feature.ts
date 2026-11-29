@@ -1,3 +1,5 @@
+import connectorsIntegration from "#features/ai-connectors";
+
 import { aiChartsToolProvider } from "#layers/ai/server/lib/charts";
 import { aiTablesToolProvider } from "#layers/ai/server/lib/tables";
 import * as m0001_initial from "#layers/ai/server/migrations/0001_initial";
@@ -17,5 +19,5 @@ export default defineServerFeature({
   rolePermissions: AiRolePermissions,
   settings: aiSettings,
   seed: aiSeed,
-  tools: [aiChartsToolProvider, aiTablesToolProvider],
+  tools: [aiChartsToolProvider, aiTablesToolProvider, ...connectorsIntegration.tools],
 });

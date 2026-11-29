@@ -7,7 +7,7 @@ export interface ConsoleLog {
 }
 
 export const formatConsoleLog = (log: Pick<ConsoleLog, "level" | "args">): string => {
-  return `[${log.level}] ${log.args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" ")}`;
+  return `[${log.level}] ${log.args.map((argument) => (typeof argument === "string" ? argument : JSON.stringify(argument))).join(" ")}`;
 };
 
 export type SandboxHostFunction = "mcp" | "tool";

@@ -21,6 +21,7 @@ export const testConnection = async (options: MCPConnectionOptions): Promise<Tes
     return { success: true };
   } catch (error) {
     const message = describeError(error);
+
     logger.warn({ serverName: options.name, error: message }, "MCP server test failed");
     return { success: false, error: message };
   } finally {

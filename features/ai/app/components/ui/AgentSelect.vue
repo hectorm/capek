@@ -6,6 +6,7 @@ import type { InvocableAgent } from "#layers/ai/app/stores/agent";
 import { useAgentStore } from "#layers/ai/app/stores/agent";
 
 import SearchMenu from "#layers/core/app/components/ui/SearchMenu.vue";
+import { PREFERENCE_COOKIE_MAX_AGE_SEC } from "#layers/core/app/utils/cookies";
 
 const props = withDefaults(
   defineProps<{
@@ -25,7 +26,7 @@ const emit = defineEmits<{
 const agentStore = useAgentStore();
 
 const selectedAgentCookie = useCookie<string | null>("ai_selected_agent", {
-  maxAge: 365 * 24 * 60 * 60,
+  maxAge: PREFERENCE_COOKIE_MAX_AGE_SEC,
   sameSite: "lax",
   watch: true,
 });

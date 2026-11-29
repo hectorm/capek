@@ -26,7 +26,7 @@ const fileBytes = (path: string, content: string): number => {
   return Buffer.byteLength(path) + Buffer.byteLength(content) + FILE_OVERHEAD_BYTES;
 };
 
-export interface VFSOptions {
+interface VFSOptions {
   maxWorkspaceBytes?: number;
 }
 
@@ -161,7 +161,7 @@ export class VirtualFileSystem {
       return false;
     }
 
-    const dir = this.ensureDirectoryExists(dirPath);
+    const directory = this.ensureDirectoryExists(dirPath);
 
     const inWorkspace = VirtualFileSystem.inWorkspace(normalized);
     const growth = fileBytes(normalized, content) - (existingNode ? fileBytes(normalized, existingNode.content) : 0);
@@ -169,7 +169,7 @@ export class VirtualFileSystem {
       this.assertWorkspaceSpace(growth);
     }
 
-    dir.entries.set(fileName, {
+    directory.entries.set(fileName, {
       type: "file",
       content,
       readonly: options?.readonly ?? false,
@@ -186,12 +186,12 @@ export class VirtualFileSystem {
     return this.writeFile(path, (existing ?? "") + content);
   }
 
-  public copyFile(src: string, dest: string): boolean {
-    const content = this.readFile(src);
+  public copyFile(source: string, destination: string): boolean {
+    const content = this.readFile(source);
     if (content === null) {
       return false;
     }
-    return this.writeFile(dest, content);
+    return this.writeFile(destination, content);
   }
 
   public unlink(path: string): boolean {
@@ -451,32 +451,32 @@ export class VirtualFileSystem {
 
   private globToRegex(pattern: string): RegExp {
     let regex = "";
-    let i = 0;
-    while (i < pattern.length) {
-      const char = pattern.charAt(i);
+    let index = 0;
+    while (index < pattern.length) {
+      const char = pattern.charAt(index);
       if (char === "*") {
-        if (pattern[i + 1] === "*") {
+        if (pattern[index + 1] === "*") {
           regex += ".*";
-          i += 2;
-          if (pattern[i] === "/") {
-            i++;
+          index += 2;
+          if (pattern[index] === "/") {
+            index++;
           }
         } else {
           regex += "[^/]*";
-          i++;
+          index++;
         }
       } else if (char === "?") {
         regex += "[^/]";
-        i++;
+        index++;
       } else if (char === ".") {
         regex += "\\.";
-        i++;
+        index++;
       } else if (char === "/") {
         regex += "/";
-        i++;
+        index++;
       } else {
         regex += char.replace(/[\\^$+{}|[\]()]/g, "\\$&");
-        i++;
+        index++;
       }
     }
     return new RegExp(`^${regex}$`);
