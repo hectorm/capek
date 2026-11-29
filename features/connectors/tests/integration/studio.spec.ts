@@ -28,6 +28,10 @@ test.describe("connection studio", () => {
     await expect(dialog).toBeHidden();
     const row = page.getByRole("row").filter({ hasText: name });
     await expect(row.getByRole("cell", { name: "PostgreSQL" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Filter by Type" }).click();
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("option", { name: "PostgreSQL", exact: true })).toBeVisible();
   });
 
   test("edits SQL Server authentication without reusing an inactive secret", async ({ page, request }) => {

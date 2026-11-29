@@ -28,6 +28,14 @@ const { can, canAny } = usePermissions();
 
 const connectorEditors = getConnectorEditors();
 
+const getTypeLabel = (type: string): string => {
+  return connectorEditors.find((editor) => editor.type === type)?.label ?? type;
+};
+
+const getTypeIcon = (type: string): string | undefined => {
+  return connectorEditors.find((editor) => editor.type === type)?.icon;
+};
+
 const table = await useResourceTable({
   key: "connectors.connection.search",
   query: { limit: MAX_PAGE_SIZE, orderBy: "name", order: "asc" },
@@ -54,15 +62,13 @@ const columns: ResourceTableColumn<SearchInput>[] = [
     sortable: true,
     filterable: true,
     items: connectorEditors.map((editor) => editor.type),
+    labelFn: getTypeLabel,
+    iconFn: getTypeIcon,
     class: { th: "w-0 min-w-25", td: "w-0" },
   },
 ];
 
 const deletePermissions = [ConnectorsPermissions.ConnectionDeleteAll, ConnectorsPermissions.ConnectionDeleteOwn];
-
-const getTypeLabel = (type: string): string => {
-  return connectorEditors.find((editor) => editor.type === type)?.label ?? type;
-};
 
 // A row that the user can only list has no form to open
 const canUpdate = (connection: Connection): boolean => {
@@ -119,7 +125,7 @@ definePageMeta({
     @update="(row) => void handleUpsertModal(row.id)"
   >
     <template #type-cell="{ row }">
-      <UBadge color="neutral" variant="outline" :label="getTypeLabel(row.type)" />
+      <UBadge color="neutral" variant="outline" :icon="getTypeIcon(row.type)" :label="getTypeLabel(row.type)" />
     </template>
   </ResourceTable>
 </template>

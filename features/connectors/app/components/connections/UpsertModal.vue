@@ -128,7 +128,7 @@ const state = reactive<
   ...toPrincipalIds(currentAccess),
 });
 
-const typeOptions = connectorEditors.map(({ type, label }) => ({ value: type, label }));
+const typeOptions = connectorEditors.map(({ type, label, icon }) => ({ value: type, label, icon }));
 
 const selectedEditor = computed(() => connectorEditors.find((candidate) => candidate.type === state.type));
 const testConfig = computed(() => selectedEditor.value?.getTestConfig(state.config));
@@ -232,6 +232,7 @@ watch(
             v-model="state.type"
             class="w-full"
             :items="typeOptions"
+            :icon="selectedEditor?.icon"
             :disabled="typeOptions.length <= 1 || !canModify"
             :placeholder="$t('connectors.pages.studio.connectors.form.type.placeholder')"
           />

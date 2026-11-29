@@ -21,6 +21,7 @@ const sqlServerFields: AsyncComponentLoader<Component> = () => {
 const sqlEditor = (definition: SqlConnectorType, component: AsyncComponentLoader<Component>): ConnectorEditor => ({
   type: definition.type,
   label: definition.label,
+  icon: definition.icon,
   supportsDocumentation: true,
   defaults: { authType: definition.authTypes[0] },
   getConfigSchema: (stored, translate) => {

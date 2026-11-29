@@ -7,6 +7,7 @@ export interface SqlConnectorType<S extends z.ZodType<ConnectorConfig> = z.ZodTy
   // Persisted type identifier
   type: string;
   label: string;
+  icon: string;
   // Example connection string
   placeholder: string;
   authTypes: readonly string[];
@@ -26,6 +27,7 @@ export class SqlConnectorSecretsError extends Error {
 export const defineSqlConnectorType = <S extends z.ZodType<{ authType: string }>>(definition: {
   type: string;
   label: string;
+  icon: string;
   placeholder: string;
   authTypes: readonly z.infer<S>["authType"][];
   configSchema: S;
@@ -34,6 +36,7 @@ export const defineSqlConnectorType = <S extends z.ZodType<{ authType: string }>
 }): SqlConnectorType<S> => ({
   type: definition.type,
   label: definition.label,
+  icon: definition.icon,
   placeholder: definition.placeholder,
   authTypes: definition.authTypes,
   configSchema: definition.configSchema,
@@ -79,6 +82,7 @@ export type UrlConnectorConfig = z.infer<typeof UrlConnectorConfigSchema>;
 export const defineUrlConnectorType = (definition: {
   type: string;
   label: string;
+  icon: string;
   placeholder: string;
 }): SqlConnectorType<typeof UrlConnectorConfigSchema> => {
   return defineSqlConnectorType({

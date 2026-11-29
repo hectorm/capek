@@ -8,6 +8,8 @@ import { getAppFeatures } from "#layers/core/app/composables/features";
 export interface ConnectorEditor {
   type: string;
   label: string;
+  // The type select and the list of connections show this icon beside the label
+  icon: string;
   // The form shows a documentation field for the connections of the type
   supportsDocumentation?: boolean;
   defaults: ConnectorConfig;

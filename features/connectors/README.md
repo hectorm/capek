@@ -31,8 +31,10 @@ connectors:
 ## Extending
 
 A feature registers its types in the `connectors` arrays of its client and server feature definitions. A type takes the
-name of its feature or starts with `<feature>_`, such as `inventory_orders`. The client provides the configuration form.
-The server validates, masks and tests the configuration and supplies the capabilities that other features can consume.
+name of its feature or starts with `<feature>_`, such as `inventory_orders`. The client provides the label, the icon and
+the configuration form. The icon is the mark of the product in Simple Icons, such as `i-simple-icons-postgresql`. A
+feature whose product has no mark there provides it as an SVG icon of its own. The server validates, masks and tests the
+configuration and supplies the capabilities that other features can consume.
 
 Connectors defines the `query` capability, which runs read-only SQL. A feature that runs queries calls
 `queryConnection`, which checks that the caller can use the connection. A feature that consumes another capability adds

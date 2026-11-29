@@ -6,6 +6,7 @@ import { HTTP_REDACTED_VALUE } from "#layers/core/shared/http";
 export const SqlServerConnectorType = defineSqlConnectorType({
   type: "sqlserver",
   label: "SQL Server",
+  icon: "i-simple-icons-microsoftsqlserver",
   placeholder: "Server=<host>,1433;Database=<database>;Encrypt=true",
   authTypes: ["basic", "azure-service-principal", "azure-managed-identity", "none"],
   configSchema: z.discriminatedUnion("authType", [
