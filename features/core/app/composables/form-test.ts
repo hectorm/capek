@@ -5,7 +5,9 @@ import { useToast } from "@nuxt/ui/composables/useToast";
 
 import type { TestResult } from "#layers/core/shared/types";
 
-export interface FormTest {
+const ERROR_TOAST_DURATION_MS = 15000;
+
+interface FormTest {
   testing: Ref<boolean>;
   test: (run: Promise<TestResult>) => Promise<void>;
 }
@@ -37,7 +39,8 @@ export const useFormTest = (titles: { success: string; error: string }): FormTes
 
     toastId = result.success
       ? toast.add({ color: "success", title: titles.success }).id
-      : toast.add({ color: "error", title: titles.error, description: result.error, duration: 15000 }).id;
+      : toast.add({ color: "error", title: titles.error, description: result.error, duration: ERROR_TOAST_DURATION_MS })
+          .id;
   };
 
   onBeforeUnmount(removeToast);

@@ -8,7 +8,7 @@ import type { RouterOutputs } from "#layers/core/app/types/trpc";
 type SettingsListOutput = RouterOutputs["settings"]["list"];
 type SettingValue = string | string[] | number | boolean | null;
 
-export interface SettingsStore {
+interface SettingsStore {
   settings: Ref<SettingsListOutput | null>;
   loading: Ref<boolean>;
   fetch: () => Promise<void>;

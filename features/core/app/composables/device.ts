@@ -2,7 +2,7 @@ import { useRequestHeaders } from "nuxt/app";
 
 const MOBILE_PATTERN = /Mobile|Android|iP(hone|ad)/i;
 
-export interface Device {
+interface Device {
   isMobile: boolean;
 }
 

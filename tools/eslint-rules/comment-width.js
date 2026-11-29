@@ -26,10 +26,10 @@ export default {
         const start = comment.loc.start.column + 2 + comment.value.length - text.length;
         return [toLine(text, start, comment.loc, code.trim() === "")];
       }
-      return comment.value.split("\n").map((raw, i) => {
+      return comment.value.split("\n").map((raw, index) => {
         const text = raw.replace(/^\s*\*? ?/, "");
-        const start = (i === 0 ? comment.loc.start.column + 2 : 0) + raw.length - text.length;
-        const line = comment.loc.start.line + i;
+        const start = (index === 0 ? comment.loc.start.column + 2 : 0) + raw.length - text.length;
+        const line = comment.loc.start.line + index;
         return toLine(
           text,
           start,
@@ -40,12 +40,12 @@ export default {
     };
 
     const check = (lines) => {
-      lines.forEach((line, i) => {
+      lines.forEach((line, index) => {
         const words = line.text.split(/\s+/).filter(Boolean);
         if (line.end > maxLength && words.every((word) => line.start + word.length <= maxLength)) {
           context.report({ loc: line.loc, messageId: "long", data: { maxLength } });
         }
-        const next = lines[i + 1];
+        const next = lines[index + 1];
         if (!next || !line.own || line.text.endsWith(":")) {
           return;
         }

@@ -155,7 +155,7 @@ describe("endpoint request", () => {
   let port: string;
   let requests: number;
   let lastRequest: http.IncomingMessage | undefined;
-  let respond: (req: http.IncomingMessage, res: http.ServerResponse) => void;
+  let respond: (incoming: http.IncomingMessage, outgoing: http.ServerResponse) => void;
   let addresses: LookupAddress[];
   const destinations: LookupAddress[] = [];
   const publicAddress = { address: "3.193.121.204", family: 4 };
@@ -166,11 +166,11 @@ describe("endpoint request", () => {
   };
 
   beforeAll(async () => {
-    server = http.createServer((req, res) => {
+    server = http.createServer((incoming, outgoing) => {
       requests++;
-      lastRequest = req;
-      res.setHeader("Connection", "close");
-      respond(req, res);
+      lastRequest = incoming;
+      outgoing.setHeader("Connection", "close");
+      respond(incoming, outgoing);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = String((server.address() as AddressInfo).port);
@@ -182,7 +182,7 @@ describe("endpoint request", () => {
     destinations.length = 0;
     addresses = [publicAddress];
     allowHosts("");
-    respond = (_req, res) => res.end();
+    respond = (_incoming, outgoing) => outgoing.end();
     resolveDns.mockReset().mockImplementation((_hostname, _options, callback) => {
       callback(null, addresses);
     });
@@ -203,6 +203,7 @@ describe("endpoint request", () => {
               done(error, "");
               return;
             }
+
             destinations.push(...(Array.isArray(address) ? address : [{ address, family: family ?? 4 }]));
             done(null, lookupOptions.all ? [{ address: "127.0.0.1", family: 4 }] : "127.0.0.1", 4);
           });
@@ -241,12 +242,17 @@ describe("endpoint request", () => {
     { label: "IPv6", address: { address: "2b09:4a9d:87c7:5c54:404:8a25:c406:522f", family: 6 } },
   ])("is sent to the checked $label address", async ({ address }) => {
     addresses = [address];
-    respond = (req, res) => {
+    respond = (incoming, outgoing) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => (body += chunk.toString()));
-      req.on("end", () => {
-        res.end(
-          JSON.stringify({ method: req.method, agent: req.headers["user-agent"], token: req.headers["x-token"], body }),
+      incoming.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      incoming.on("end", () => {
+        outgoing.end(
+          JSON.stringify({
+            method: incoming.method,
+            agent: incoming.headers["user-agent"],
+            token: incoming.headers["x-token"],
+            body,
+          }),
         );
       });
     };
@@ -271,10 +277,10 @@ describe("endpoint request", () => {
   });
 
   it("does not let its headers change the framing of the request", async () => {
-    respond = (req, res) => {
+    respond = (incoming, outgoing) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => (body += chunk.toString()));
-      req.on("end", () => res.end(`${String(req.headers["content-length"])} ${body}`));
+      incoming.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      incoming.on("end", () => outgoing.end(`${String(incoming.headers["content-length"])} ${body}`));
     };
     const headers = {
       "Content-Length": "2",
@@ -291,50 +297,52 @@ describe("endpoint request", () => {
     { label: "a buffer", body: Buffer.from([0, 255, 128, 13, 10]) },
     { label: "a byte view", body: new Uint8Array([99, 0, 255, 128, 13, 10, 99]).subarray(1, 6) },
   ])("sends $label without changing its bytes or including bytes outside its view", async ({ body }) => {
-    respond = (req, res) => req.pipe(res);
+    respond = (incoming, outgoing) => incoming.pipe(outgoing);
     const response = await fetchEndpoint(urlOf("files.example"), { method: "PUT", body });
     expect(Buffer.from(await response.arrayBuffer())).toEqual(Buffer.from([0, 255, 128, 13, 10]));
   });
 
   it("has no body when its status has none", async () => {
     const closed = Promise.withResolvers();
-    respond = (_req, res) => {
-      res.socket?.on("close", closed.resolve).write("HTTP/1.1 205 Reset Content\r\nTransfer-Encoding: chunked\r\n\r\n");
+    respond = (_incoming, outgoing) => {
+      outgoing.socket
+        ?.on("close", closed.resolve)
+        .write("HTTP/1.1 205 Reset Content\r\nTransfer-Encoding: chunked\r\n\r\n");
     };
     expect((await fetchEndpoint(urlOf("llm.example"))).body).toBeNull();
     await closed.promise;
   });
 
   it("rejects a response whose status is not valid", async () => {
-    respond = (_req, res) => {
-      res.socket?.end("HTTP/1.1 600 Unknown\r\nContent-Length: 0\r\n\r\n");
+    respond = (_incoming, outgoing) => {
+      outgoing.socket?.end("HTTP/1.1 600 Unknown\r\nContent-Length: 0\r\n\r\n");
     };
     await expect(fetchEndpoint(urlOf("llm.example"))).rejects.toThrow(RangeError);
   });
 
   it("rejects a response that switches to another protocol", async () => {
-    respond = (_req, res) => {
-      res.socket?.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: other\r\nConnection: Upgrade\r\n\r\n");
+    respond = (_incoming, outgoing) => {
+      outgoing.socket?.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: other\r\nConnection: Upgrade\r\n\r\n");
     };
     await expect(fetchEndpoint(urlOf("llm.example"))).rejects.toThrow("switched to another protocol");
   });
 
   it("does not follow redirects", async () => {
-    respond = (_req, res) => res.writeHead(302, { Location: "http://169.254.169.254/" }).end();
+    respond = (_incoming, outgoing) => outgoing.writeHead(302, { Location: "http://169.254.169.254/" }).end();
     await expect(fetchEndpoint(urlOf("llm.example"))).rejects.toThrow('redirects to "http://169.254.169.254/"');
     expect(requests).toBe(1);
   });
 
   it("follows redirects when asked, checking each destination with plain GET requests", async () => {
     const seen: string[] = [];
-    respond = (req, res) => {
-      seen.push(`${String(req.method)} ${String(req.url)} ${String(req.headers["x-token"])}`);
-      if (req.url === "/endpoint") {
-        res.writeHead(307, { Location: "next" }).end();
-      } else if (req.url === "/next") {
-        res.writeHead(301, { Location: new URL("/final", urlOf("cdn.example")).href }).end();
+    respond = (incoming, outgoing) => {
+      seen.push(`${String(incoming.method)} ${String(incoming.url)} ${String(incoming.headers["x-token"])}`);
+      if (incoming.url === "/endpoint") {
+        outgoing.writeHead(307, { Location: "next" }).end();
+      } else if (incoming.url === "/next") {
+        outgoing.writeHead(301, { Location: new URL("/final", urlOf("cdn.example")).href }).end();
       } else {
-        res.end();
+        outgoing.end();
       }
     };
     const init = { method: "POST", headers: { "X-Token": "secret" }, body: "{}", redirect: "follow" } as const;
@@ -346,7 +354,9 @@ describe("endpoint request", () => {
   });
 
   it("does not follow a redirect to a private address", async () => {
-    respond = (_req, res) => res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" }).end();
+    respond = (_incoming, outgoing) => {
+      return outgoing.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data" }).end();
+    };
     await expect(fetchEndpoint(urlOf("pictures.example"), { redirect: "follow" })).rejects.toThrow(
       "private IP address",
     );
@@ -354,7 +364,7 @@ describe("endpoint request", () => {
   });
 
   it("stops following redirects after a few", async () => {
-    respond = (_req, res) => res.writeHead(302, { Location: "/endpoint" }).end();
+    respond = (_incoming, outgoing) => outgoing.writeHead(302, { Location: "/endpoint" }).end();
     await expect(fetchEndpoint(urlOf("pictures.example"), { redirect: "follow" })).rejects.toThrow("too many times");
     expect(requests).toBe(4);
   });
@@ -409,11 +419,11 @@ describe("endpoint request", () => {
   it("is tunnelled through the proxy of the environment when its URL is HTTPS", async () => {
     vi.stubEnv("HTTPS_PROXY", `http://127.0.0.1:${port}`);
     const tunnel = Promise.withResolvers<string | undefined>();
-    server.once("connect", (req: http.IncomingMessage, socket: Duplex) => {
-      tunnel.resolve(req.url);
+    server.once("connect", (incoming: http.IncomingMessage, socket: Duplex) => {
+      tunnel.resolve(incoming.url);
       socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     });
-    await expect(fetchEndpoint("https://llm.example/v1")).rejects.toThrow();
+    await expect(fetchEndpoint("https://llm.example/v1")).rejects.toThrow("Failed to establish tunnel");
     expect(await tunnel.promise).toBe("llm.example:443");
   });
 
@@ -467,7 +477,7 @@ describe("endpoint request", () => {
   it("fails with the reason of its signal while the proxy has not opened its tunnel", async () => {
     vi.stubEnv("HTTPS_PROXY", `http://127.0.0.1:${port}`);
     const tunnel = Promise.withResolvers<Duplex>();
-    server.once("connect", (_req: http.IncomingMessage, socket: Duplex) => {
+    server.once("connect", (_incoming: http.IncomingMessage, socket: Duplex) => {
       tunnel.resolve(socket.on("error", () => undefined));
     });
     const controller = new AbortController();
@@ -492,8 +502,8 @@ describe("endpoint request", () => {
   it("gives up when the response does not start in time", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const received = Promise.withResolvers();
-    respond = (_req, res) => {
-      res.socket?.write("HTTP/1.1 103 Early Hints\r\n\r\n", received.resolve);
+    respond = (_incoming, outgoing) => {
+      outgoing.socket?.write("HTTP/1.1 103 Early Hints\r\n\r\n", received.resolve);
     };
     const request = expect(fetchEndpoint(urlOf("llm.example"))).rejects.toThrow("did not answer in time");
     await received.promise;
@@ -507,8 +517,8 @@ describe("endpoint request", () => {
     expect(requests).toBe(0);
 
     const waiting = Promise.withResolvers<http.ServerResponse>();
-    respond = (_req, res) => {
-      waiting.resolve(res);
+    respond = (_incoming, outgoing) => {
+      waiting.resolve(outgoing);
     };
     const beforeResponse = new AbortController();
     const request = fetchEndpoint(urlOf("llm.example"), { signal: beforeResponse.signal });
@@ -518,9 +528,9 @@ describe("endpoint request", () => {
     await closedBefore;
 
     const writing = Promise.withResolvers<http.ServerResponse>();
-    respond = (_req, res) => {
-      res.write("partial");
-      writing.resolve(res);
+    respond = (_incoming, outgoing) => {
+      outgoing.write("partial");
+      writing.resolve(outgoing);
     };
     const duringResponse = new AbortController();
     const response = await fetchEndpoint(urlOf("llm.example"), { signal: duringResponse.signal });

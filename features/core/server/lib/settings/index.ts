@@ -13,7 +13,7 @@ const settingsCache = new Map<string, { value: unknown; expiresAt: number }>();
 const SETTINGS_CACHE_TTL_MS = 1000;
 
 // Setting definition along with the name of the feature that defines it
-export type FeatureSettingDefinition = SettingDefinition & { feature: string };
+type FeatureSettingDefinition = SettingDefinition & { feature: string };
 
 let settingDefinitions: Readonly<Record<string, FeatureSettingDefinition>> | null = null;
 

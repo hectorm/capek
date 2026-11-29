@@ -35,7 +35,7 @@ export const CorePermissions = {
   SettingsDeleteAll: "settings:delete:all",
 } as const;
 
-export type CorePermissionName = (typeof CorePermissions)[keyof typeof CorePermissions];
+type CorePermissionName = (typeof CorePermissions)[keyof typeof CorePermissions];
 
 // Each feature registers its permission names here through declaration merging
 export interface PermissionRegistry {
@@ -105,20 +105,36 @@ export interface UserPrincipal {
   email: string;
 }
 
-export interface GroupPrincipal {
+interface GroupPrincipal {
   id: string;
   type: "group";
   role: PrincipalRole;
   groupname: string;
 }
 
-export type Principal = UserPrincipal | GroupPrincipal;
+// Every signed-in user as a principal with only the user role
+interface EveryonePrincipal {
+  type: "everyone";
+  role: "user";
+}
+
+export type Principal = UserPrincipal | GroupPrincipal | EveryonePrincipal;
 
 // Access entry that a client sends to save the access of a shared resource
-export const PrincipalAccessSchema = z.object({
-  id: z.uuid(),
-  type: z.enum(["user", "group"]),
-  role: z.enum(["editor", "user"]),
-});
+export const PrincipalAccessSchema = z.discriminatedUnion("type", [
+  z.object({
+    id: z.uuid(),
+    type: z.enum(["user", "group"]),
+    role: z.enum(["editor", "user"]),
+  }),
+  z.object({
+    type: z.literal("everyone"),
+    role: z.literal("user"),
+  }),
+]);
 
 export type PrincipalAccess = z.infer<typeof PrincipalAccessSchema>;
+
+export const principalAccessKey = (access: PrincipalAccess): string => {
+  return access.type === "everyone" ? access.type : `${access.type}:${access.id.toLowerCase()}:${access.role}`;
+};

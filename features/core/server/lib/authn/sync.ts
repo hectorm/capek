@@ -14,7 +14,7 @@ export interface UserInfo {
   picture?: string | null;
 }
 
-export interface OIDCUserInfo extends UserInfo {
+interface OIDCUserInfo extends UserInfo {
   iss: string;
   sub: string;
   emailVerified: boolean;
@@ -29,7 +29,7 @@ export const getOrCreateUserFromOIDC = async (userInfo: OIDCUserInfo): Promise<U
     .execute(async (trx) => {
       const existingAccount = await trx
         .selectFrom("accounts")
-        .select(["userId"])
+        .select("userId")
         .where("iss", "=", userInfo.iss)
         .where("sub", "=", userInfo.sub)
         .executeTakeFirst();
@@ -122,7 +122,7 @@ export const getOrCreateUserFromProxy = async (userInfo: UserInfo): Promise<User
     .transaction()
     .setIsolationLevel("read committed")
     .execute(async (trx) => {
-      // Email takes precedence. The username still matches after an email change
+      // Email takes precedence and the username still matches a user whose email changed
       const userQuery = trx
         .selectFrom("users")
         .select(["id", "username", "fullname", "email", "picture", "lastLoginAt", "createdAt", "updatedAt"])
@@ -211,7 +211,7 @@ export const syncUserGroups = (userId: string, groupnames: string[], db?: Kysely
         .values(groupnames.map((name) => ({ name, description: "" })))
         .onConflict((oc) => oc.column("name").doNothing())
         .execute();
-      groups = await trx.selectFrom("groups").select(["id"]).where("name", "in", groupnames).execute();
+      groups = await trx.selectFrom("groups").select("id").where("name", "in", groupnames).execute();
     }
 
     const changes = await syncLinks(
@@ -229,7 +229,7 @@ export const syncUserGroups = (userId: string, groupnames: string[], db?: Kysely
 export const syncUserRoles = (userId: string, roleNames: string[], db?: Kysely<Database>): Promise<void> => {
   return inTransaction(db, async (trx) => {
     const roles =
-      roleNames.length > 0 ? await trx.selectFrom("roles").select(["id"]).where("name", "in", roleNames).execute() : [];
+      roleNames.length > 0 ? await trx.selectFrom("roles").select("id").where("name", "in", roleNames).execute() : [];
 
     const changes = await syncLinks(
       trx,
@@ -246,7 +246,7 @@ export const syncUserRoles = (userId: string, roleNames: string[], db?: Kysely<D
 export const syncGroupRoles = (groupId: string, roleNames: string[], db?: Kysely<Database>): Promise<void> => {
   return inTransaction(db, async (trx) => {
     const roles =
-      roleNames.length > 0 ? await trx.selectFrom("roles").select(["id"]).where("name", "in", roleNames).execute() : [];
+      roleNames.length > 0 ? await trx.selectFrom("roles").select("id").where("name", "in", roleNames).execute() : [];
 
     const changes = await syncLinks(
       trx,
@@ -268,7 +268,7 @@ export const syncRolePermissions = (
   return inTransaction(db, async (trx) => {
     const permissions =
       permissionNames.length > 0
-        ? await trx.selectFrom("permissions").select(["id"]).where("name", "in", permissionNames).execute()
+        ? await trx.selectFrom("permissions").select("id").where("name", "in", permissionNames).execute()
         : [];
 
     const changes = await syncLinks(

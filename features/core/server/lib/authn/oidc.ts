@@ -10,7 +10,7 @@ import { useLogger } from "#layers/core/server/lib/logger";
 const config = useRuntimeConfig();
 const logger = useLogger();
 
-export interface OIDCOptions {
+interface OIDCOptions {
   rootUrl: string;
   issuer: string;
   discoveryCacheDurationSec: number;
@@ -36,7 +36,7 @@ export interface OIDCOptions {
   nonceCookieName: string;
 }
 
-export interface OIDCTokens {
+interface OIDCTokens {
   idToken: string;
   idTokenClaims: IDToken & { sid?: string };
   accessToken: string;
@@ -45,7 +45,7 @@ export interface OIDCTokens {
   refreshTokenExpiresAt?: Date | null;
 }
 
-export interface OIDCUserProfile {
+interface OIDCUserProfile {
   preferred_username: string;
   name: string;
   email: string;

@@ -7,7 +7,7 @@ import { MAX_PAGE_SIZE, SEARCH_SUGGESTION_LIMIT } from "#layers/core/shared/pagi
 export const PageCursorSchema = z.tuple([z.string(), z.uuid()]);
 export type PageCursor = z.infer<typeof PageCursorSchema>;
 
-export const PageSizeSchema = z.number().int().min(1).max(MAX_PAGE_SIZE);
+const PageSizeSchema = z.number().int().min(1).max(MAX_PAGE_SIZE);
 export const ListPageSizeSchema = PageSizeSchema.default(50);
 export const SuggestionLimitSchema = PageSizeSchema.default(SEARCH_SUGGESTION_LIMIT);
 
@@ -16,7 +16,7 @@ export const SearchTermsSchema = z
   .union([SearchTermSchema.transform((term) => (term ? [term] : [])), z.array(SearchTermSchema).max(255)])
   .default([]);
 
-export interface PageOptions {
+interface PageOptions {
   table: string;
   orderBy: string;
   order: "asc" | "desc";

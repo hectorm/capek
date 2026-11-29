@@ -29,6 +29,7 @@ export const syncSharedResourceAccess = async (
   if (!access) {
     return;
   }
+
   try {
     await syncResourceAccess(trx, resource, resourceId, access);
   } catch (error) {
@@ -54,7 +55,7 @@ export const syncSharedResourceAccess = async (
   }
 };
 
-export interface SharedResourceAccessProcedures<K extends string> {
+interface SharedResourceAccessProcedures<K extends string> {
   listAccess: TRPCQueryProcedure<{ input: Record<K, string>; output: Principal[]; meta: object }>;
 }
 
@@ -93,6 +94,7 @@ export const sharedResourceAccessProcedures = <K extends string>(options: {
           }
 
           const principals = await listResourceAccess(trx, resource, resourceId);
+
           ctx.logger.debug({ [idKey]: resourceId }, `${capitalizedLabel} access list retrieved`);
           return principals;
         });

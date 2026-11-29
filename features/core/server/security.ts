@@ -1,15 +1,20 @@
 import type { SecurityDefinition } from "#layers/core/server/lib/database/security";
-import { protectTable, scopedSelectPolicy, sharesResourceWith } from "#layers/core/server/lib/database/security";
+import {
+  actionAccess,
+  protectTable,
+  scopedSelectPolicy,
+  sharesResourceWith,
+} from "#layers/core/server/lib/database/security";
 
 const OWN_USER = "users.id = (SELECT security.user_id())";
 
-const MEMBER_OF_GROUP = `
+const MEMBER_OF_GROUP = `(
   EXISTS (
     SELECT 1 FROM public.user_groups
     WHERE user_groups.group_id = groups.id
       AND user_groups.user_id = (SELECT security.user_id())
   )
-`;
+)`;
 
 export const coreSecurity: SecurityDefinition = {
   statements: (ctx) => [
@@ -34,14 +39,8 @@ export const coreSecurity: SecurityDefinition = {
     `
       CREATE POLICY users_update ON public.users
         FOR UPDATE
-        USING (
-          (SELECT security.can_any(ARRAY['user:update:all']))
-          OR (id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['user:update:own'])))
-        )
-        WITH CHECK (
-          (SELECT security.can_any(ARRAY['user:update:all']))
-          OR (id = (SELECT security.user_id()) AND (SELECT security.can_any(ARRAY['user:update:own'])))
-        );
+        USING ${actionAccess("user", "update", OWN_USER)}
+        WITH CHECK ${actionAccess("user", "update", OWN_USER)};
     `,
     `
       CREATE POLICY users_delete ON public.users

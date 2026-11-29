@@ -14,6 +14,7 @@ export const orderFeatures = <F extends FeatureNode>(features: readonly F[]): F[
     if (path.includes(feature.name)) {
       throw new Error(`Circular feature dependency: ${[...path, feature.name].join(" -> ")}`);
     }
+
     for (const name of feature.dependsOn) {
       const dependency = features.find((other) => other.name === name);
       if (dependency === undefined) {

@@ -61,16 +61,16 @@ describe("row-level security", () => {
   it("runs as a role without superuser rights", async () => {
     expect(await isSuperuser(db)).toBe(true);
     const role = await asUser({ id: alice, permissions: [CorePermissions.UserReadOwn] }, async (trx) => {
-      const r = await sql<{ roleName: string }>`SELECT CURRENT_USER AS role_name`.execute(trx);
-      return r.rows[0]?.roleName;
+      const result = await sql<{ roleName: string }>`SELECT CURRENT_USER AS role_name`.execute(trx);
+      return result.rows[0]?.roleName;
     });
     expect(role).toBe(FALLBACK_ROLE);
   });
 
   it("disables JIT compilation in the transactions of users", async () => {
     const jit = await asUser({ id: alice }, async (trx) => {
-      const r = await sql<{ jit: string }>`SHOW jit`.execute(trx);
-      return r.rows[0]?.jit;
+      const result = await sql<{ jit: string }>`SHOW jit`.execute(trx);
+      return result.rows[0]?.jit;
     });
     expect(jit).toBe("off");
   });
@@ -93,17 +93,12 @@ describe("row-level security", () => {
     const visible = await asUser(as, async (trx) => {
       return {
         users: (
-          await trx
-            .selectFrom("users")
-            .select(["username"])
-            .where("id", "in", [alice, bob])
-            .orderBy("username")
-            .execute()
+          await trx.selectFrom("users").select("username").where("id", "in", [alice, bob]).orderBy("username").execute()
         ).map((u) => u.username),
         groups: (
           await trx
             .selectFrom("groups")
-            .select(["name"])
+            .select("name")
             .where("id", "in", [carolGroup, daveGroup])
             .orderBy("name")
             .execute()
@@ -122,11 +117,7 @@ describe("row-level security", () => {
   });
 
   it("rejects a member assigning roles to themselves", async () => {
-    const role = await db
-      .insertInto("roles")
-      .values({ name: "test-admin" })
-      .returning(["id"])
-      .executeTakeFirstOrThrow();
+    const role = await db.insertInto("roles").values({ name: "test-admin" }).returning("id").executeTakeFirstOrThrow();
     await expect(
       asUser({ id: alice, permissions: [CorePermissions.UserReadOwn, CorePermissions.UserUpdateOwn] }, (trx) => {
         return trx.insertInto("userRoles").values({ userId: alice, roleId: role.id }).execute();
@@ -145,10 +136,10 @@ describe("row-level security", () => {
 
   it("does not reapply unchanged security", async () => {
     const appliedAt = async (): Promise<string | undefined> => {
-      const r = await sql<{ timestamp: string }>`
+      const result = await sql<{ timestamp: string }>`
         SELECT timestamp FROM kysely_migration_repeatable WHERE name = 'security'
       `.execute(db);
-      return r.rows[0]?.timestamp;
+      return result.rows[0]?.timestamp;
     };
     const before = await appliedAt();
     await applySecurity(db, [coreFeature]);
@@ -157,10 +148,10 @@ describe("row-level security", () => {
 
   it("reapplies the security when a migration is added", async () => {
     const checksum = async (): Promise<string | undefined> => {
-      const r = await sql<{ checksum: string }>`
+      const result = await sql<{ checksum: string }>`
         SELECT checksum FROM kysely_migration_repeatable WHERE name = 'security'
       `.execute(db);
-      return r.rows[0]?.checksum;
+      return result.rows[0]?.checksum;
     };
     const before = await checksum();
     const feature: ServerFeature = { name: "extra", migrations: { "0001_noop": { up: () => Promise.resolve() } } };
@@ -240,8 +231,10 @@ describe("row-level security", () => {
       }
       await applySecurity(db, [coreFeature]);
       const id = await asUser({ id: alice }, async (trx) => {
-        const r = await sql<{ id: number }>`INSERT INTO public.late_objects DEFAULT VALUES RETURNING id`.execute(trx);
-        return r.rows[0]?.id;
+        const result = await sql<{ id: number }>`INSERT INTO public.late_objects DEFAULT VALUES RETURNING id`.execute(
+          trx,
+        );
+        return result.rows[0]?.id;
       });
       expect(id).toBe(1);
     } finally {
@@ -347,23 +340,19 @@ describe("groups policies", () => {
 
 describe("roles and permissions policies", () => {
   it("lets every user read the roles, the permissions and their links, but not write them", async () => {
-    const role = await db
-      .insertInto("roles")
-      .values({ name: "rls-reader" })
-      .returning(["id"])
-      .executeTakeFirstOrThrow();
+    const role = await db.insertInto("roles").values({ name: "rls-reader" }).returning("id").executeTakeFirstOrThrow();
     const permission = await db
       .insertInto("permissions")
       .values({ name: "rls:read" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     await db.insertInto("rolePermissions").values({ roleId: role.id, permissionId: permission.id }).execute();
 
     const visible = await asUser({ id: alice }, async (trx) => {
       return {
-        roles: await trx.selectFrom("roles").select(["id"]).where("id", "=", role.id).execute(),
-        permissions: await trx.selectFrom("permissions").select(["id"]).where("id", "=", permission.id).execute(),
-        links: await trx.selectFrom("rolePermissions").select(["roleId"]).where("roleId", "=", role.id).execute(),
+        roles: await trx.selectFrom("roles").select("id").where("id", "=", role.id).execute(),
+        permissions: await trx.selectFrom("permissions").select("id").where("id", "=", permission.id).execute(),
+        links: await trx.selectFrom("rolePermissions").select("roleId").where("roleId", "=", role.id).execute(),
       };
     });
     expect(visible).toEqual({
@@ -402,11 +391,7 @@ describe("user groups policies", () => {
   it("lets users read their own memberships and the holders of the all scopes read every membership", async () => {
     const memberships = (permissions: PermissionName[]): Promise<string[]> => {
       return asUser({ id: alice, permissions }, async (trx) => {
-        const rows = await trx
-          .selectFrom("userGroups")
-          .select(["groupId"])
-          .where("userId", "in", [alice, bob])
-          .execute();
+        const rows = await trx.selectFrom("userGroups").select("groupId").where("userId", "in", [alice, bob]).execute();
         return rows.map((row) => row.groupId).toSorted();
       });
     };
@@ -452,7 +437,7 @@ describe("user roles policies", () => {
     ({ id: role } = await db
       .insertInto("roles")
       .values({ name: "rls-user" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow());
     await db
       .insertInto("userRoles")
@@ -466,7 +451,7 @@ describe("user roles policies", () => {
   it("lets users read their own roles and the holders of the all scopes read the roles of every user", async () => {
     const assigned = (permissions: PermissionName[]): Promise<string[]> => {
       return asUser({ id: alice, permissions }, async (trx) => {
-        const rows = await trx.selectFrom("userRoles").select(["userId"]).where("roleId", "=", role).execute();
+        const rows = await trx.selectFrom("userRoles").select("userId").where("roleId", "=", role).execute();
         return rows.map((row) => row.userId).toSorted();
       });
     };
@@ -476,11 +461,7 @@ describe("user roles policies", () => {
   });
 
   it("lets the holders of user:update:all assign roles", async () => {
-    const other = await db
-      .insertInto("roles")
-      .values({ name: "rls-other" })
-      .returning(["id"])
-      .executeTakeFirstOrThrow();
+    const other = await db.insertInto("roles").values({ name: "rls-other" }).returning("id").executeTakeFirstOrThrow();
     const insert = (permissions: PermissionName[]): Promise<unknown> => {
       return asUser({ id: alice, permissions }, (trx) => {
         return trx.insertInto("userRoles").values({ userId: bob, roleId: other.id }).execute();
@@ -497,7 +478,7 @@ describe("user roles policies", () => {
     const removed = await db
       .insertInto("roles")
       .values({ name: "rls-removed" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     await db.insertInto("userRoles").values({ userId: bob, roleId: removed.id }).execute();
     const remove = (permissions: PermissionName[]): Promise<bigint> => {
@@ -523,7 +504,7 @@ describe("group roles policies", () => {
     ({ id: role } = await db
       .insertInto("roles")
       .values({ name: "rls-group" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow());
     await db
       .insertInto("groupRoles")
@@ -537,7 +518,7 @@ describe("group roles policies", () => {
   it("lets members read the roles of their groups and the holders of the all scopes read every group", async () => {
     const assigned = (permissions: PermissionName[]): Promise<string[]> => {
       return asUser({ id: alice, permissions }, async (trx) => {
-        const rows = await trx.selectFrom("groupRoles").select(["groupId"]).where("roleId", "=", role).execute();
+        const rows = await trx.selectFrom("groupRoles").select("groupId").where("roleId", "=", role).execute();
         return rows.map((row) => row.groupId).toSorted();
       });
     };
@@ -551,7 +532,7 @@ describe("group roles policies", () => {
     const other = await db
       .insertInto("roles")
       .values({ name: "rls-group-other" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     const insert = (permissions: PermissionName[]): Promise<unknown> => {
       return asUser({ id: alice, permissions }, (trx) => {
@@ -569,7 +550,7 @@ describe("group roles policies", () => {
     const removed = await db
       .insertInto("roles")
       .values({ name: "rls-group-removed" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
     await db.insertInto("groupRoles").values({ groupId: daveGroup, roleId: removed.id }).execute();
     const remove = (permissions: PermissionName[]): Promise<bigint> => {
@@ -602,7 +583,7 @@ describe("settings policies", () => {
   it("lets the holders of any settings scope read the settings", async () => {
     const keys = (permissions: PermissionName[]): Promise<string[]> => {
       return asUser({ id: alice, permissions }, async (trx) => {
-        const rows = await trx.selectFrom("settings").select(["key"]).where("key", "=", "rls.updated").execute();
+        const rows = await trx.selectFrom("settings").select("key").where("key", "=", "rls.updated").execute();
         return rows.map((row) => row.key);
       });
     };

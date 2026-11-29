@@ -69,7 +69,7 @@ describe("pagination", () => {
   it("orders the rows with the same value by ID", async () => {
     const ordered = await db
       .selectFrom("users")
-      .select(["username"])
+      .select("username")
       .where("fullname", "=", "Page")
       .orderBy("id")
       .execute();

@@ -1,15 +1,20 @@
-import type { Kysely } from "kysely";
+import type { Kysely, RawBuilder, SqlBool } from "kysely";
 import { sql } from "kysely";
 
-import type { Principal, PrincipalAccess, PrincipalRole } from "#layers/core/shared/rbac";
+import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
+import type { ResourceSelectAction } from "#layers/core/server/lib/database/security";
+import type { PermissionName, Principal, PrincipalAccess, PrincipalRole } from "#layers/core/shared/rbac";
 import type { Database } from "#layers/core/shared/schema";
+import { can } from "#layers/core/server/lib/authz/permissions";
 import { RLSViolationError } from "#layers/core/server/lib/database/errors";
+import { hasAccess, resourceAccess } from "#layers/core/server/lib/database/security";
+import { principalAccessKey } from "#layers/core/shared/rbac";
 
 export const RESOURCE_ACCESS_LIMIT = 1000;
 
-// Resource shared with users and groups through an access table, as "editor" (manage) or "user" (read and use)
+// Resource that an access table shares with users, groups or everyone as editors or as users
 export interface SharedResource {
-  // Prefix of the permissions (e.g. `<type>:read:own`) and first argument of `security.has_access()`
+  // Prefix of the permissions such as `<type>:read:own` and first argument of `security.has_access()`
   readonly type: string;
   readonly table: string;
   readonly accessTable: string;
@@ -38,25 +43,29 @@ export interface ResourceName {
   name: string;
 }
 
+export type ResourceFilter =
+  { ids: readonly string[] } | { names: readonly string[] } | { search?: string; limit: number };
+
 // The caller can only list resources visible to this database connection
 export const listResources = async (
   db: Kysely<Database>,
   resource: SharedResource,
-  filter: { ids: readonly string[] } | { names: readonly string[] } | { search?: string; limit: number },
+  filter: ResourceFilter,
+  condition: RawBuilder<SqlBool> = sql`TRUE`,
 ): Promise<ResourceName[]> => {
   const name = sql.ref(resource.nameColumn);
 
-  let condition = sql`TRUE`;
+  let match = sql`TRUE`;
   let limit = sql``;
   if ("ids" in filter || "names" in filter) {
     const values = "ids" in filter ? filter.ids : filter.names;
     if (values.length === 0) {
       return [];
     }
-    condition = sql`${"ids" in filter ? sql.ref("id") : name} IN (${sql.join(values)})`;
+    match = sql`${"ids" in filter ? sql.ref("id") : name} IN (${sql.join(values)})`;
   } else {
     if (filter.search) {
-      condition = sql`${name} ILIKE ${`%${filter.search}%`}`;
+      match = sql`${name} ILIKE ${`%${filter.search}%`}`;
     }
     limit = sql`LIMIT ${filter.limit}`;
   }
@@ -64,11 +73,25 @@ export const listResources = async (
   const result = await sql<ResourceName>`
     SELECT id, ${name} AS name
     FROM ${sql.table(resource.table)}
-    WHERE ${condition}
+    WHERE ${match} AND (${condition})
     ORDER BY ${name}, id
     ${limit}
   `.execute(db);
   return result.rows;
+};
+
+// A list that filters by the grants of the user starts from them
+export const resourceAccessFilter = (
+  user: AuthUser,
+  resource: SharedResource,
+  action: ResourceSelectAction,
+  column: string,
+): RawBuilder<SqlBool> => {
+  if (can(user, `${resource.type}:${action}:all` as PermissionName)) {
+    return sql<SqlBool>`TRUE`;
+  }
+
+  return sql.raw<SqlBool>(hasAccess(resource, column));
 };
 
 // The transaction checks use access for each requested resource
@@ -82,14 +105,11 @@ export const usableResourceIds = async (
   }
 
   const result = await sql<{ id: string }>`
-    SELECT id FROM unnest(ARRAY[${sql.join(ids)}]::UUID[]) AS id
-    WHERE security.can_any(ARRAY[${`${resource.type}:use:all`}])
-    OR (security.can_any(ARRAY[${`${resource.type}:use:own`}]) AND security.has_access(${resource.type}, id))
+    SELECT ids.id FROM unnest(ARRAY[${sql.join(ids)}]::UUID[]) AS ids(id)
+    WHERE ${sql.raw(resourceAccess(resource, "use", "ids.id"))}
   `.execute(db);
   return result.rows.map((row) => row.id);
 };
-
-const accessKey = (access: PrincipalAccess): string => `${access.type}:${access.id.toLowerCase()}:${access.role}`;
 
 export const listResourceAccess = async (
   db: Kysely<Database>,
@@ -99,12 +119,13 @@ export const listResourceAccess = async (
   const result = await sql<{
     userId: string | null;
     groupId: string | null;
+    everyone: boolean;
     role: PrincipalRole;
     username: string | null;
     email: string | null;
     groupname: string | null;
   }>`
-    SELECT a.user_id, a.group_id, a.role, u.username, u.email, g.name AS groupname
+    SELECT a.user_id, a.group_id, a.everyone, a.role, u.username, u.email, g.name AS groupname
     FROM ${sql.table(resource.accessTable)} AS a
     LEFT JOIN users AS u ON u.id = a.user_id
     LEFT JOIN groups AS g ON g.id = a.group_id
@@ -112,11 +133,13 @@ export const listResourceAccess = async (
   `.execute(db);
 
   const principals: Principal[] = [];
-  for (const a of result.rows) {
-    if (a.userId !== null && a.username !== null && a.email !== null) {
-      principals.push({ id: a.userId, type: "user", role: a.role, username: a.username, email: a.email });
-    } else if (a.groupId !== null && a.groupname !== null) {
-      principals.push({ id: a.groupId, type: "group", role: a.role, groupname: a.groupname });
+  for (const row of result.rows) {
+    if (row.userId !== null && row.username !== null && row.email !== null) {
+      principals.push({ id: row.userId, type: "user", role: row.role, username: row.username, email: row.email });
+    } else if (row.groupId !== null && row.groupname !== null) {
+      principals.push({ id: row.groupId, type: "group", role: row.role, groupname: row.groupname });
+    } else if (row.everyone) {
+      principals.push({ type: "everyone", role: "user" });
     }
   }
 
@@ -135,11 +158,13 @@ export const grantResourceAccess = async (
   }
 
   await sql`
-    INSERT INTO ${sql.table(resource.accessTable)} (${sql.ref(resource.foreignKey)}, user_id, group_id, role)
+    INSERT INTO ${sql.table(resource.accessTable)} (${sql.ref(resource.foreignKey)}, user_id, group_id, everyone, role)
     VALUES ${sql.join(
-      access.map(
-        (a) => sql`(${resourceId}, ${a.type === "user" ? a.id : null}, ${a.type === "group" ? a.id : null}, ${a.role})`,
-      ),
+      access.map((entry) => {
+        const userId = entry.type === "user" ? entry.id : null;
+        const groupId = entry.type === "group" ? entry.id : null;
+        return sql`(${resourceId}, ${userId}, ${groupId}, ${entry.type === "everyone"}, ${entry.role})`;
+      }),
     )}
     ${options.ignoreDuplicates ? sql`ON CONFLICT DO NOTHING` : sql``}
   `.execute(db);
@@ -159,10 +184,13 @@ export const revokeResourceAccess = async (
     DELETE FROM ${sql.table(resource.accessTable)}
     WHERE ${sql.ref(resource.foreignKey)} = ${resourceId}
     AND (${sql.join(
-      access.map((a) => {
-        return a.type === "user"
-          ? sql`(user_id = ${a.id} AND role = ${a.role})`
-          : sql`(group_id = ${a.id} AND role = ${a.role})`;
+      access.map((entry) => {
+        if (entry.type === "everyone") {
+          return sql`everyone`;
+        }
+        return entry.type === "user"
+          ? sql`(user_id = ${entry.id} AND role = ${entry.role})`
+          : sql`(group_id = ${entry.id} AND role = ${entry.role})`;
       }),
       sql` OR `,
     )})
@@ -179,23 +207,26 @@ export const syncResourceAccess = async (
   resourceId: string,
   access: readonly PrincipalAccess[],
 ): Promise<{ added: number; removed: number }> => {
-  const result = await sql<{ userId: string | null; groupId: string | null; role: PrincipalRole }>`
-    SELECT user_id, group_id, role
+  const result = await sql<{ userId: string | null; groupId: string | null; everyone: boolean; role: PrincipalRole }>`
+    SELECT user_id, group_id, everyone, role
     FROM ${sql.table(resource.accessTable)}
     WHERE ${sql.ref(resource.foreignKey)} = ${resourceId}
   `.execute(db);
 
-  const current = result.rows.map((c): PrincipalAccess => {
-    return c.userId !== null
-      ? { id: c.userId, type: "user", role: c.role }
-      : { id: c.groupId ?? "", type: "group", role: c.role };
+  const current = result.rows.map((row): PrincipalAccess => {
+    if (row.everyone) {
+      return { type: "everyone", role: "user" };
+    }
+    return row.userId !== null
+      ? { id: row.userId, type: "user", role: row.role }
+      : { id: row.groupId ?? "", type: "group", role: row.role };
   });
 
-  const currentKeys = new Set(current.map(accessKey));
-  const targetKeys = new Set(access.map(accessKey));
+  const currentKeys = new Set(current.map(principalAccessKey));
+  const targetKeys = new Set(access.map(principalAccessKey));
 
-  const toAdd = access.filter((a) => !currentKeys.has(accessKey(a)));
-  const toRemove = current.filter((c) => !targetKeys.has(accessKey(c)));
+  const toAdd = access.filter((a) => !currentKeys.has(principalAccessKey(a)));
+  const toRemove = current.filter((c) => !targetKeys.has(principalAccessKey(c)));
 
   // Grant access before revoking it so the editor can finish the update
   await grantResourceAccess(db, resource, resourceId, toAdd);

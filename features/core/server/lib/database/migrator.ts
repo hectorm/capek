@@ -44,8 +44,8 @@ export const migrateToLatest = async (db: Kysely<Database>, features: readonly S
   }
 
   // The lock serializes migrations across instances
-  await db.connection().execute(async (conn) => {
-    await sql`SELECT pg_advisory_lock(hashtext('kysely_migration'))`.execute(conn);
+  await db.connection().execute(async (connection) => {
+    await sql`SELECT pg_advisory_lock(hashtext('kysely_migration'))`.execute(connection);
     try {
       for (const feature of features) {
         if (!feature.migrations) {
@@ -57,13 +57,13 @@ export const migrateToLatest = async (db: Kysely<Database>, features: readonly S
         }
 
         const migrator = new Migrator({
-          db: conn,
+          db: connection,
           provider: new VirtualMigrationProvider(feature.migrations),
           migrationTableName: `kysely_migration_${feature.name}`,
           migrationLockTableName: `kysely_migration_lock_${feature.name}`,
         });
 
-        const existing = await objectNames(conn);
+        const existing = await objectNames(connection);
         const { error, results } = await migrator.migrateToLatest();
 
         results?.forEach((it) => {
@@ -80,16 +80,16 @@ export const migrateToLatest = async (db: Kysely<Database>, features: readonly S
           throw new Error(error instanceof Error ? error.message : JSON.stringify(error));
         }
 
-        for (const name of await objectNames(conn)) {
+        for (const name of await objectNames(connection)) {
           if (!existing.has(name) && !name.startsWith("kysely_")) {
             assertFeaturePrefix(feature.name, name, "Database object");
           }
         }
       }
 
-      await applySecurity(conn, features);
+      await applySecurity(connection, features);
     } finally {
-      await sql`SELECT pg_advisory_unlock(hashtext('kysely_migration'))`.execute(conn);
+      await sql`SELECT pg_advisory_unlock(hashtext('kysely_migration'))`.execute(connection);
     }
   });
 };

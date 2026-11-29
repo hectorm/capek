@@ -19,7 +19,7 @@ export interface AppMenuItem {
   order?: number;
 }
 
-export interface AppSidebarSection {
+interface AppSidebarSection {
   // Sidebar components receive a boolean collapsed prop
   component: AsyncComponentLoader<Component>;
   // Any listed permission makes the section visible
@@ -46,7 +46,7 @@ export interface AppFeature {
 
 export const defineAppFeature = (feature: AppFeature): AppFeature => feature;
 
-// Core uses unprefixed message keys. Other features use their name as the prefix
+// Message keys outside Core carry the name of their feature as prefix
 export const featureMessageKey = (feature: string, key: string): string => {
   return feature === "core" ? key : `${feature}.${key}`;
 };

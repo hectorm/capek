@@ -11,6 +11,7 @@ export default defineNitroPlugin((nitroApp: NitroApp): void => {
     if (isError(error) && error.statusCode < 500) {
       return;
     }
+
     logger.error({ error }, "Nitro error occurred");
   });
 });

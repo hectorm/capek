@@ -14,7 +14,7 @@ const UPLOAD_IDLE_TIMEOUT_MS = 300_000;
 const bodyDeadlines = new WeakMap<object, NodeJS.Timeout>();
 
 // Body limit of a route in bytes
-export type BodyLimit = number | ((event: H3Event) => number | Promise<number>);
+type BodyLimit = number | ((event: H3Event) => number | Promise<number>);
 
 export type BodyLimits = Readonly<Record<string, BodyLimit>>;
 
@@ -53,6 +53,7 @@ export const startBodyDeadline = (event: H3Event, timeout = BODY_DEADLINE_MS): v
     if (request.complete) {
       return;
     }
+
     if (response.headersSent) {
       request.destroy();
     } else {

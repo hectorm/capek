@@ -48,14 +48,14 @@ const items = computed<DropdownMenuItem[]>(() => {
     type: "link",
     label: i18n.t("components.userMenu.language.label"),
     icon: "i-lucide-globe",
-    children: i18n.locales.value.map((l) => ({
+    children: i18n.locales.value.map((locale) => ({
       type: "checkbox",
-      label: l.name ?? "",
-      checked: i18n.locale.value === l.code,
-      onSelect(e: Event) {
-        e.preventDefault();
-        void i18n.setLocale(l.code);
-        z.config(locales[l.code].zod());
+      label: locale.name ?? "",
+      checked: i18n.locale.value === locale.code,
+      onSelect(event: Event) {
+        event.preventDefault();
+        void i18n.setLocale(locale.code);
+        z.config(locales[locale.code].zod());
       },
     })),
   });
@@ -64,14 +64,14 @@ const items = computed<DropdownMenuItem[]>(() => {
     type: "link",
     label: i18n.t("components.userMenu.theme.label"),
     icon: "i-lucide-sun-moon",
-    children: ["light", "dark", "system"].map((t) => ({
+    children: ["light", "dark", "system"].map((theme) => ({
       type: "checkbox",
-      label: i18n.t(`components.userMenu.theme.value.${t}`),
-      icon: t === "light" ? "i-lucide-sun" : t === "dark" ? "i-lucide-moon" : "i-lucide-monitor",
-      checked: colorMode.preference === t,
-      onSelect(e: Event) {
-        e.preventDefault();
-        colorMode.preference = t;
+      label: i18n.t(`components.userMenu.theme.value.${theme}`),
+      icon: theme === "light" ? "i-lucide-sun" : theme === "dark" ? "i-lucide-moon" : "i-lucide-monitor",
+      checked: colorMode.preference === theme,
+      onSelect(event: Event) {
+        event.preventDefault();
+        colorMode.preference = theme;
       },
     })),
   });
@@ -104,13 +104,13 @@ const items = computed<DropdownMenuItem[]>(() => {
 });
 
 onMounted(() => {
-  const src = user.value?.picture;
-  if (src) {
+  const source = user.value?.picture;
+  if (source) {
     const image = new Image();
     image.onload = () => {
-      picture.value = src;
+      picture.value = source;
     };
-    image.src = src;
+    image.src = source;
   }
 });
 </script>

@@ -8,5 +8,3 @@ export const SettingType = {
   Boolean: "boolean",
   File: "file",
 } as const;
-
-export type SettingTypeValue = (typeof SettingType)[keyof typeof SettingType];

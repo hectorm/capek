@@ -7,12 +7,12 @@ import { useRuntimeConfig } from "nitropack/runtime/config";
 
 const config = useRuntimeConfig();
 
-export interface HostList {
+interface HostList {
   includesName: (hostname: string, port: string) => boolean;
   includesAddress: (address: string, port: string) => boolean;
 }
 
-export interface AllowedHost {
+interface AllowedHost {
   name: string;
   nameAllowed: boolean;
   isAllowed: (address: string) => boolean;
@@ -20,7 +20,7 @@ export interface AllowedHost {
   resolve: (signal?: AbortSignal | null) => Promise<void>;
 }
 
-export type AllowedSocket = Socket & { connect: () => Socket };
+type AllowedSocket = Socket & { connect: () => Socket };
 
 export class HostNotAllowedError extends Error {
   public constructor(message = "The host resolves to a private IP address that is not allowed") {
@@ -29,6 +29,7 @@ export class HostNotAllowedError extends Error {
   }
 }
 
+const MAX_PORT = 65_535;
 const HOST_PATTERN = /^(\[[^\]/]+\]|[^:/[\]]+)(?::(\d+))?$/;
 const DOMAIN_PATTERN = /^(\*?\.)?([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)$/;
 
@@ -78,7 +79,7 @@ export const parseHostList = (list: string, { ignoreInvalid = false } = {}): Hos
     }
 
     const [, host = value, port = ""] = HOST_PATTERN.exec(value) ?? [];
-    if (Number(port) > 65_535 || port.startsWith("0")) {
+    if (Number(port) > MAX_PORT || port.startsWith("0")) {
       throw new Error(`The host "${value}" has an invalid port`);
     }
 
@@ -176,6 +177,7 @@ export const allowedHost = (host: string, port: string): AllowedHost => {
         callback(error, "");
         return;
       }
+
       const first = addresses[0];
       if (!first || !addresses.every(({ address }) => isAllowed(address))) {
         callback(new HostNotAllowedError(), "");
@@ -217,6 +219,7 @@ export const allowedSocket = (host: string, port: number, address?: string): All
             callback(new HostNotAllowedError(), "");
             return;
           }
+
           const family = isIP(address);
           callback(null, options.all ? [{ address, family }] : address, family);
         };

@@ -271,6 +271,7 @@ export default (): ReturnType<typeof enUS> => ({
   components: {
     pageNavigation: { label: "Páginas" },
     accessFields: {
+      everyone: "Todos los usuarios autenticados",
       editors: {
         label: "Editores",
         placeholder: "Buscar usuarios y grupos",

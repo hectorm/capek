@@ -23,7 +23,7 @@ export const AuthModes = {
   SingleUser: "single-user",
 } as const;
 
-export interface AuthStrategy {
+interface AuthStrategy {
   getUserFromEvent: (event: H3Event) => Promise<AuthUser | null>;
 }
 
@@ -66,7 +66,7 @@ export const getUserAuthContext = async (userId: string): Promise<Pick<AuthUser,
   return { groups: row.groups, permissions: row.permissions };
 };
 
-export class SingleUserStrategy implements AuthStrategy {
+class SingleUserStrategy implements AuthStrategy {
   public async getUserFromEvent(_event: H3Event): Promise<AuthUser | null> {
     const db = await useDb();
 
@@ -88,7 +88,7 @@ export class SingleUserStrategy implements AuthStrategy {
   }
 }
 
-export class OIDCStrategy implements AuthStrategy {
+class OIDCStrategy implements AuthStrategy {
   public async getUserFromEvent(event: H3Event): Promise<AuthUser | null> {
     const sessions = useSessions();
 
@@ -128,7 +128,7 @@ const getUtf8Header = (event: H3Event, name: string): string | undefined => {
   return bytes.toString("latin1") === value && isUtf8(bytes) ? bytes.toString("utf8") : value;
 };
 
-export class ProxyStrategy implements AuthStrategy {
+class ProxyStrategy implements AuthStrategy {
   public async getUserFromEvent(event: H3Event): Promise<AuthUser | null> {
     // Besides the startup check, this one keeps an empty secret from matching the requests without the header
     const expectedSecret = config.proxy.secret;

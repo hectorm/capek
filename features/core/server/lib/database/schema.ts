@@ -22,13 +22,15 @@ export const createAccessTable = async (db: Kysely<Database>, resource: SharedRe
     .addColumn(foreignKey, "uuid", (col) => col.references(`public.${table}.id`).onDelete("cascade").notNull())
     .addColumn("user_id", "uuid", (col) => col.references("public.users.id").onDelete("cascade"))
     .addColumn("group_id", "uuid", (col) => col.references("public.groups.id").onDelete("cascade"))
+    .addColumn("everyone", "boolean", (col) => col.defaultTo(false).notNull())
     .addColumn("role", sql`varchar(20) COLLATE ${naturalCs}`, (col) => col.notNull())
     .addColumn("created_at", "timestamptz", (col) => col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull())
     .addCheckConstraint(
-      `${accessTable}_user_or_group_check`,
-      sql`(user_id IS NOT NULL AND group_id IS NULL) OR (user_id IS NULL AND group_id IS NOT NULL)`,
+      `${accessTable}_principal_check`,
+      sql`num_nonnulls(user_id, group_id, NULLIF(everyone, FALSE)) = 1`,
     )
     .addCheckConstraint(`${accessTable}_role_check`, sql`role IN ('editor', 'user')`)
+    .addCheckConstraint(`${accessTable}_everyone_role_check`, sql`NOT everyone OR role = 'user'`)
     .execute();
 
   await db.schema
@@ -64,6 +66,14 @@ export const createAccessTable = async (db: Kysely<Database>, resource: SharedRe
     .on(`public.${accessTable}`)
     .columns([foreignKey, "group_id", "role"])
     .where(sql.ref("group_id"), "is not", null)
+    .unique()
+    .execute();
+
+  await db.schema
+    .createIndex(`${accessTable}_unique_everyone`)
+    .on(`public.${accessTable}`)
+    .column(foreignKey)
+    .where(sql.ref("everyone"), "=", true)
     .unique()
     .execute();
 };

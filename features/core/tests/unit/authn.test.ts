@@ -56,9 +56,9 @@ describe("auth context", () => {
       const { id: permissionId } = await db
         .insertInto("permissions")
         .values({ name: permission })
-        .returning(["id"])
+        .returning("id")
         .executeTakeFirstOrThrow();
-      const { id: roleId } = await db.insertInto("roles").values({ name }).returning(["id"]).executeTakeFirstOrThrow();
+      const { id: roleId } = await db.insertInto("roles").values({ name }).returning("id").executeTakeFirstOrThrow();
       await db.insertInto("rolePermissions").values({ roleId, permissionId }).execute();
       return roleId;
     };
@@ -68,7 +68,7 @@ describe("auth context", () => {
     const group = await db
       .insertInto("groups")
       .values({ name: "writers", description: "" })
-      .returning(["id"])
+      .returning("id")
       .executeTakeFirstOrThrow();
 
     await db.insertInto("userRoles").values({ userId: alice, roleId: reader }).execute();

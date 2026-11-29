@@ -157,11 +157,12 @@ export type EncryptionKeyUpdate = Updateable<EncryptionKeysTable>;
 
 ////////////////////////////////
 
-// Access entries of a resource shared with users and groups, see `defineSharedResource()`
+// Access entries of a resource that `defineSharedResource()` shares with users, groups or everyone
 export type ResourceAccessTable<K extends string> = {
   id: ColumnType<number, never, never>;
   userId: string | null;
   groupId: string | null;
+  everyone: ColumnType<boolean, boolean | undefined, never>;
   role: "editor" | "user";
   createdAt: ColumnType<Date, never, never>;
 } & Record<K, ColumnType<string, string, never>>;

@@ -81,11 +81,7 @@ beforeAll(async () => {
 
   await insertUsers(db, { alice, audrey, carl, mallory, bob });
   await db.insertInto("roles").values({ name: "admin" }).execute();
-  const memberRole = await db
-    .insertInto("roles")
-    .values({ name: "member" })
-    .returning(["id"])
-    .executeTakeFirstOrThrow();
+  const memberRole = await db.insertInto("roles").values({ name: "member" }).returning("id").executeTakeFirstOrThrow();
   await db
     .insertInto("groups")
     .values([

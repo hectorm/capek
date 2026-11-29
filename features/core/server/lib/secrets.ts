@@ -16,7 +16,7 @@ const DATA_KEY_CONTEXT = "encryption_keys.wrapped_key";
 const FINGERPRINT_CONTEXT = "encryption_keys.main_key_fingerprint";
 const DEVELOPMENT_KEY = "GIMAxGqsofiyEBw2fzuXw0IiTiDD5vKWDJzYS5FxCyM=";
 
-export interface Secrets {
+interface Secrets {
   // The context, like "table.column", has to be the same to decrypt the value
   encrypt: (value: string, context: string) => string;
   decrypt: (value: string, context: string) => string;

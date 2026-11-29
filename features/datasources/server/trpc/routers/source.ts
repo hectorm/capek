@@ -17,7 +17,7 @@ import {
   paginate,
   SearchTermsSchema,
 } from "#layers/core/server/lib/database/pagination";
-import { hasAccess, selectAccess } from "#layers/core/server/lib/database/security";
+import { actionAccess, hasAccess } from "#layers/core/server/lib/database/security";
 import {
   ResourceAccessSchema,
   sharedResourceAccessProcedures,
@@ -36,7 +36,7 @@ const editorGrant = sql
   .as("isEditor");
 
 const readAccess = sql
-  .raw<boolean>(selectAccess(SourceResource.type, "read", hasAccess(SourceResource, `${SourceResource.table}.id`)))
+  .raw<boolean>(actionAccess(SourceResource.type, "read", hasAccess(SourceResource, `${SourceResource.table}.id`)))
   .as("canRead");
 
 const sourceActions = (user: AuthUser, isEditor: boolean): { canEdit: boolean; canDelete: boolean } => {

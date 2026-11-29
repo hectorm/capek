@@ -11,6 +11,7 @@ export default {
         if (node.body.type === "BlockStatement") {
           return;
         }
+
         const arrow = sourceCode.getTokenBefore(node.body, { filter: (token) => token.value === "=>" });
         const next = sourceCode.getTokenAfter(arrow, { includeComments: true });
         if (arrow.loc.end.line === next.loc.start.line) {

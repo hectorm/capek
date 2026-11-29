@@ -38,21 +38,21 @@ export default defineNuxtModule({
   async setup(_options, nuxt) {
     const featuresDir = join(nuxt.options.rootDir, "features");
     const features: Feature[] = getLayerDirectories(nuxt)
-      .map((dirs, i) => {
-        const layer = nuxt.options._layers[i];
+      .map((directories, index) => {
+        const layer = nuxt.options._layers[index];
         const config = layer?.config;
         const meta = (layer?.meta ?? {}) as { name?: unknown; dependsOn?: unknown; integrations?: unknown };
         const i18n = (config as { i18n?: I18nOptions } | undefined)?.i18n;
         return {
-          name: basename(dirs.root),
-          dirs,
+          name: basename(directories.root),
+          dirs: directories,
           metaName: meta.name,
           dependsOn: Array.isArray(meta.dependsOn) ? meta.dependsOn.map(String) : [],
-          integrations: readIntegrations(basename(dirs.root), meta.integrations),
+          integrations: readIntegrations(basename(directories.root), meta.integrations),
           runtimeConfig: config?.runtimeConfig ?? {},
           localeFiles: (i18n?.locales ?? []).flatMap((locale) => {
             return typeof locale === "object" && locale.file !== undefined
-              ? [join(dirs.root, "i18n", i18n?.langDir ?? "locales", locale.file)]
+              ? [join(directories.root, "i18n", i18n?.langDir ?? "locales", locale.file)]
               : [];
           }),
         };
@@ -62,7 +62,7 @@ export default defineNuxtModule({
     checkFeatureIdentity(features);
     await checkFeatureNames(nuxt.options.rootDir, features);
 
-    // Reverse the layers before sorting by dependency because Nuxt lists higher-priority layers first
+    // Nuxt lists the layers of higher priority first
     const ordered = orderFeatures(features.toReversed());
 
     // Tools can read the feature selection without loading Nuxt
@@ -94,9 +94,9 @@ export default defineNuxtModule({
       nuxt.options.alias[`#features/${name}`] = join(nuxt.options.buildDir, `features/${name}`);
     };
     const importPath = (path: string): string => JSON.stringify(path.replaceAll("\\", "/").replace(/\.ts$/, ""));
-    const modules = (dir: "app" | "server", file: string): Module[] => {
+    const modules = (directory: "app" | "server", file: string): Module[] => {
       return ordered
-        .map((feature) => ({ feature: feature.name, path: join(feature.dirs[dir], file) }))
+        .map((feature) => ({ feature: feature.name, path: join(feature.dirs[directory], file) }))
         .filter(({ path }) => existsSync(path))
         .map(({ feature, path }, i) => ({ feature, binding: `module${String(i)}`, from: importPath(path) }));
     };
@@ -119,7 +119,7 @@ export default defineNuxtModule({
     registerFeatures("server", modules("server", "feature.ts"));
     registerFeatures("app", modules("app", "feature.ts"));
 
-    // Core routers sit at the API root. Other routers use the feature name
+    // Routers outside Core sit under the name of their feature
     const routers = modules("server", "trpc/routers/index.ts");
     const record = ({ feature }: Module, value: string): string => {
       return feature === "core" ? value : `{ ${feature}: ${value} }`;
@@ -165,11 +165,13 @@ const checkFeatureNames = async (rootDir: string, features: readonly Feature[]):
       continue;
     }
 
-    const check = (dir: string, valid: (path: string) => boolean): void => {
-      for (const entry of existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []) {
-        const path = relative(dir, join(entry.parentPath, entry.name));
+    const check = (directory: string, valid: (path: string) => boolean): void => {
+      for (const entry of existsSync(directory)
+        ? readdirSync(directory, { recursive: true, withFileTypes: true })
+        : []) {
+        const path = relative(directory, join(entry.parentPath, entry.name));
         if (entry.isFile() && !valid(path)) {
-          errors.push(relative(rootDir, join(dir, path)));
+          errors.push(relative(rootDir, join(directory, path)));
         }
       }
     };
@@ -188,7 +190,7 @@ const checkFeatureNames = async (rootDir: string, features: readonly Feature[]):
     check(dirs.appMiddleware, hasFeaturePrefix);
     check(dirs.appPlugins, hasFeaturePrefix);
     check(dirs.appPages, (path) => {
-      return [name, `studio/${name}`, `settings/${name}`].some((dir) => path.startsWith(`${dir}/`));
+      return [name, `studio/${name}`, `settings/${name}`].some((directory) => path.startsWith(`${directory}/`));
     });
 
     const publicConfig = (runtimeConfig.public ?? {}) as Record<string, unknown>;

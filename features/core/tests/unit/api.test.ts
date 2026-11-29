@@ -133,7 +133,7 @@ describe("proxy authentication", () => {
       .selectFrom("userRoles")
       .innerJoin("users", "users.id", "userRoles.userId")
       .innerJoin("roles", "roles.id", "userRoles.roleId")
-      .select(["roles.name"])
+      .select("roles.name")
       .where("users.username", "=", username)
       .execute();
   };
@@ -183,7 +183,7 @@ describe("OIDC logout", () => {
   });
 
   const sessionIds = async (): Promise<(string | null)[]> => {
-    const rows = await db.selectFrom("sessions").select(["sid"]).orderBy("sid").execute();
+    const rows = await db.selectFrom("sessions").select("sid").orderBy("sid").execute();
     return rows.map((row) => row.sid);
   };
 

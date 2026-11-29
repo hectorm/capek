@@ -79,7 +79,7 @@ export type SettingDefinition<V = unknown> =
       };
     });
 
-export const defineSetting = <V>(def: SettingDefinition<V>): SettingDefinition<V> => def;
+export const defineSetting = <V>(definition: SettingDefinition<V>): SettingDefinition<V> => definition;
 
 // Each feature registers its setting definitions here through declaration merging
 export interface SettingRegistry {

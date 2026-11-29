@@ -4,6 +4,7 @@
 //
 // Transaction context
 // - withUserTransaction() sets app.user_id, app.user_groups, and app.user_permissions for the current transaction.
+// - withResourceTransaction() also sets app.resource_scope to a resource type and a read, list or use action.
 // - A superuser connection assumes the app_rls role for user transactions. Forced policies also apply to table owners.
 // - System operations such as migrations have no user ID and use the table's system policy.
 // - A trusted write still has a user. Feature policies can check app.trusted_write for server-authored rows.
@@ -13,7 +14,10 @@
 // - The <type>:update:all permission allows updates across shared rows of that type without an editor grant.
 // - defineOwnedResource() identifies the owner column. For child rows, check the parent with isOwner().
 // - defineSharedResource() identifies the access table. hasAccess() checks grants to the user and their groups.
+// - A grant to everyone reaches every signed-in user as a user. isGrantee() matches every kind of grant.
+// - Only who can list every user grants access to everyone. isGrantable() checks it for a new grant.
 // - The user and editor roles both allow reading or using a shared row with the corresponding permission.
+// - resourceAccess() evaluates one action on a shared row. Queries select it instead of repeating the rule.
 // - Updating, deleting, or sharing a resource under :own requires the editor role and the corresponding permission.
 // - The initial self-grant requires create permission, a row written in this transaction, and no grants to others.
 //
@@ -44,8 +48,8 @@ import { useLogger } from "#layers/core/server/lib/logger";
 const logger = useLogger();
 
 // An owned resource records a single user's ID on each row
-export interface OwnedResource {
-  // Identifier passed to security.is_owner()
+interface OwnedResource {
+  // Prefix of the permissions and of the scope of the resource
   readonly type: string;
   readonly table: string;
   // User ID column that records ownership
@@ -64,7 +68,7 @@ export const defineOwnedResource = (resource: {
 });
 
 // Feature policy builders can reference resources from any enabled feature
-export interface SecurityContext {
+interface SecurityContext {
   readonly sharedResources: readonly SharedResource[];
   readonly ownedResources: readonly OwnedResource[];
 }
@@ -73,19 +77,37 @@ export interface SecurityContext {
 export interface SecurityDefinition {
   // Access tables back security.has_access()
   sharedResources?: readonly SharedResource[];
-  // Owner columns back security.is_owner()
+  // Owned resource types are checked for the prefix of their feature and for duplicates
   ownedResources?: readonly OwnedResource[];
   // Build feature-specific functions and policies using the combined resource registry
   statements?: (ctx: SecurityContext) => string[];
 }
 
-// Select the SQL condition for a resource type. Unknown types evaluate to FALSE
+// Select the SQL condition of a resource type and FALSE for an unknown one
 const dispatch = (cases: [type: string, condition: string][]): string => {
   if (cases.length === 0) {
     return "FALSE";
   }
   return `CASE resource_type ${cases.map(([type, condition]) => `WHEN '${type}' THEN ${condition}`).join(" ")} ELSE FALSE END`;
 };
+
+// Match a grant to the current user, to one of their groups or to every signed-in user
+export const isGrantee = (table: string): string => `(
+  ${table}.user_id = (SELECT security.user_id())
+  OR ${table}.group_id = ANY ((SELECT security.user_groups())::UUID[])
+  OR (${table}.everyone AND (SELECT security.user_id()) IS NOT NULL)
+)`;
+
+// Sharing with everyone takes the permission to list every user
+export const isGrantable = (table: string): string => `(
+  NOT ${table}.everyone OR (SELECT security.can_any(ARRAY['user:list:all']))
+)`;
+
+// Match a row that the current transaction wrote
+export const isWrittenByTransaction = (table: string): string => `(
+  pg_current_xact_id_if_assigned() IS NOT NULL
+  AND ${table}.xmin = pg_current_xact_id_if_assigned()::xid
+)`;
 
 // Build the shared SQL functions that read transaction settings and check registered resources
 const helperFunctions = (ctx: SecurityContext): string[] => [
@@ -133,17 +155,6 @@ const helperFunctions = (ctx: SecurityContext): string[] => [
       SELECT COALESCE(CURRENT_SETTING('app.trusted_write', TRUE) = 'on', FALSE);
     $$
   `,
-  // Require a user and every permission in the supplied list
-  `
-    CREATE FUNCTION security.can(permissions TEXT[])
-    RETURNS BOOLEAN
-    LANGUAGE SQL
-    STABLE
-    PARALLEL SAFE
-    AS $$
-      SELECT security.user_id() IS NOT NULL AND COALESCE(permissions <@ security.user_permissions(), FALSE);
-    $$
-  `,
   // Require a user and at least one permission in the supplied list
   `
     CREATE FUNCTION security.can_any(permissions TEXT[])
@@ -155,28 +166,7 @@ const helperFunctions = (ctx: SecurityContext): string[] => [
       SELECT security.user_id() IS NOT NULL AND COALESCE(permissions && security.user_permissions(), FALSE);
     $$
   `,
-  // Check the registered owner column for the current user
-  `
-    CREATE FUNCTION security.is_owner(resource_type TEXT, resource_id UUID)
-    RETURNS BOOLEAN
-    LANGUAGE SQL
-    STABLE
-    PARALLEL SAFE
-    AS $$
-      SELECT ${dispatch(
-        ctx.ownedResources.map(({ type, table, ownerColumn }) => [
-          type,
-          `
-            EXISTS (
-              SELECT 1 FROM public.${table}
-              WHERE id = resource_id AND ${ownerColumn} = security.user_id()
-            )
-          `,
-        ]),
-      )};
-    $$
-  `,
-  // Check for a matching access role granted to the user or any of their groups
+  // Check for a matching access role granted to the user, to any of their groups or to everyone
   `
     CREATE FUNCTION security.has_access(resource_type TEXT, resource_id UUID, required_roles TEXT[] DEFAULT ARRAY['editor', 'user'])
     RETURNS BOOLEAN
@@ -192,14 +182,14 @@ const helperFunctions = (ctx: SecurityContext): string[] => [
               SELECT 1 FROM public.${accessTable}
               WHERE ${foreignKey} = resource_id
                 AND role = ANY(required_roles)
-                AND (user_id = security.user_id() OR group_id = ANY(security.user_groups()))
+                AND ${isGrantee(accessTable)}
             )
           `,
         ]),
       )};
     $$
   `,
-  // Check for any grant to a different user or to a group, including the current user's groups
+  // Check for any grant to another user, to any group or to everyone
   `
     CREATE FUNCTION security.has_other_access(resource_type TEXT, resource_id UUID)
     RETURNS BOOLEAN
@@ -234,7 +224,7 @@ const helperFunctions = (ctx: SecurityContext): string[] => [
           `
             EXISTS (
               SELECT 1 FROM public.${table}
-              WHERE id = resource_id AND xmin = pg_current_xact_id_if_assigned()::xid
+              WHERE id = resource_id AND ${isWrittenByTransaction(table)}
             )
           `,
         ]),
@@ -273,7 +263,7 @@ export const isOwner = (resource: OwnedResource, column: string): string => {
   `;
 };
 
-// Build an EXISTS check for a user or group grant
+// Build an EXISTS check for a grant that reaches the current user
 export const hasAccess = (resource: SharedResource, column: string, roles?: readonly PrincipalRole[]): string => {
   assertQualified(column);
   return `
@@ -281,30 +271,56 @@ export const hasAccess = (resource: SharedResource, column: string, roles?: read
       SELECT 1 FROM public.${resource.accessTable} acl
       WHERE acl.${resource.foreignKey} = ${column}
       ${roles ? `AND acl.role IN (${roles.map((role) => `'${role}'`).join(", ")})` : ""}
-      AND (acl.user_id = (SELECT security.user_id()) OR acl.group_id = ANY ((SELECT security.user_groups())::UUID[]))
+      AND ${isGrantee("acl")}
     )
   `;
 };
 
-export type ResourceSelectAction = "read" | "list";
+export type ResourceSelectAction = "read" | "list" | "use";
 
-// Evaluate the scope of one action using the resource's own-row rule
-export const selectAccess = (type: string, action: ResourceSelectAction, own: string): string => `
+export type ResourceAction = ResourceSelectAction | "update" | "delete";
+
+// Evaluate one action using the resource's own-row rule
+export const actionAccess = (type: string, action: ResourceAction, own: string): string => `(
   (SELECT security.can_any(ARRAY['${type}:${action}:all']))
   OR ((SELECT security.can_any(ARRAY['${type}:${action}:own'])) AND (${own}))
+)`;
+
+// Evaluate one action on a row of a shared resource
+export const resourceAccess = (resource: SharedResource, action: ResourceAction, column: string): string => {
+  const roles = action === "update" || action === "delete" ? (["editor"] as const) : undefined;
+  return actionAccess(resource.type, action, hasAccess(resource, column, roles));
+};
+
+// Evaluate sharing as an update of the resource through the SQL helper that the access table can call
+export const shareAccess = (resource: SharedResource): string => {
+  return actionAccess(
+    resource.type,
+    "update",
+    `security.has_access('${resource.type}', ${resource.foreignKey}, ARRAY['editor'])`,
+  );
+};
+
+// Evaluate the condition of the action that the transaction scopes a resource type to
+export const scopedAccess = (type: string, conditions: Partial<Record<ResourceSelectAction, string>>): string => `
+  CASE (SELECT CURRENT_SETTING('app.resource_scope', TRUE))
+    ${Object.entries(conditions)
+      .map(([action, condition]) => `WHEN '${type}:${action}' THEN (${condition})`)
+      .join("\n    ")}
+    ELSE TRUE
+  END
 `;
 
-// Intersect the baseline visibility policy with the scope of an explicit read or list
-export const scopedSelectPolicy = (table: string, type: string, own: string): string => `
+// Intersect the baseline visibility policy with the scope of an explicit read, list or use
+export const scopedSelectPolicy = (
+  table: string,
+  type: string,
+  own: string,
+  actions: readonly ResourceSelectAction[] = ["read", "list"],
+): string => `
   CREATE POLICY ${table}_select_scope ON public.${table}
     AS RESTRICTIVE FOR SELECT
-    USING (
-      CASE (SELECT CURRENT_SETTING('app.resource_scope', TRUE))
-        WHEN '${type}:read' THEN (${selectAccess(type, "read", own)})
-        WHEN '${type}:list' THEN (${selectAccess(type, "list", own)})
-        ELSE TRUE
-      END
-    );
+    USING (${scopedAccess(type, Object.fromEntries(actions.map((action) => [action, actionAccess(type, action, own)])))});
 `;
 
 // Check whether the target has a grant on a resource where the caller holds an editor grant directly or via a group
@@ -323,7 +339,7 @@ export const sharesResourceWith = (
         INNER JOIN public.${accessTable} a2 ON a1.${foreignKey} = a2.${foreignKey}
         WHERE a2.${column} = ${value}
         AND a1.role = 'editor'
-        AND (a1.user_id = (SELECT security.user_id()) OR a1.group_id = ANY ((SELECT security.user_groups())::UUID[]))
+        AND ${isGrantee("a1")}
       )
     `,
   );
@@ -347,17 +363,9 @@ export const sharedResourcePolicies = (
     return `(SELECT security.can_any(ARRAY[${actions.map((action) => `'${type}:${action}'`).join(", ")}]))`;
   };
 
-  // An :own update or delete requires an editor grant on the affected row
-  const canEdit = (action: "update" | "delete"): string => `
-    ${canAny(`${action}:all`)}
-    OR (${canAny(`${action}:own`)} AND ${hasAccess(resource, `${table}.id`, ["editor"])})
-  `;
+  const canEdit = (action: "update" | "delete"): string => resourceAccess(resource, action, `${table}.id`);
 
-  // Sharing requires update access. The SQL helper avoids an inline subquery on the access table itself
-  const canShare = `
-    ${canAny("update:all")}
-    OR (${canAny("update:own")} AND security.has_access('${type}', ${foreignKey}, ARRAY['editor']))
-  `;
+  const canShare = shareAccess(resource);
 
   return [
     ...protectTable(table),
@@ -374,13 +382,12 @@ export const sharedResourcePolicies = (
           -- A creator has to see the rows that they are creating to insert their initial self-access rows
           OR (
             ${canAny("create")}
-            AND pg_current_xact_id_if_assigned() IS NOT NULL
-            AND ${table}.xmin = pg_current_xact_id_if_assigned()::xid
+            AND ${isWrittenByTransaction(table)}
             AND NOT security.has_other_access('${type}', ${table}.id)
           )
         );
     `,
-    scopedSelectPolicy(table, type, hasAccess(resource, `${table}.id`)),
+    scopedSelectPolicy(table, type, hasAccess(resource, `${table}.id`), ["read", "list", "use"]),
     // Require create permission and any feature-specific insert condition
     `
       CREATE POLICY ${table}_insert ON public.${table}
@@ -407,8 +414,7 @@ export const sharedResourcePolicies = (
         USING (${canEdit("delete")});
     `,
     ...protectTable(accessTable),
-    // Readers and updaters can inspect grants. The other :own permissions only expose the caller's own grants. Grants
-    // hold only IDs and their policy does not check whether the reader can reach the resource
+    // Readers and updaters see every grant of the resource type and other :own holders only theirs
     `
       CREATE POLICY ${accessTable}_select ON public.${accessTable}
         FOR SELECT
@@ -416,7 +422,7 @@ export const sharedResourcePolicies = (
           ${canAny("read:all", "update:all", "read:own", "update:own")}
           OR (
             ${canAny("list:own", "delete:own", "use:own")}
-            AND (user_id = (SELECT security.user_id()) OR group_id = ANY ((SELECT security.user_groups())::UUID[]))
+            AND ${isGrantee(accessTable)}
           )
         );
     `,
@@ -425,13 +431,16 @@ export const sharedResourcePolicies = (
       CREATE POLICY ${accessTable}_insert ON public.${accessTable}
         FOR INSERT
         WITH CHECK (
-          ${canShare}
-          -- Creators grant themselves access to a resource that they are creating while nobody else has access
-          OR (
-            ${canAny("create")}
-            AND user_id = (SELECT security.user_id())
-            AND security.is_creating('${type}', ${foreignKey})
+          (
+            ${canShare}
+            -- Creators grant themselves access to a resource that they are creating while nobody else has access
+            OR (
+              ${canAny("create")}
+              AND user_id = (SELECT security.user_id())
+              AND security.is_creating('${type}', ${foreignKey})
+            )
           )
+          AND ${isGrantable(accessTable)}
         );
     `,
     // Revoke a grant with update:all or with update:own and an editor grant on the resource
@@ -503,7 +512,7 @@ const roleStatements = (): string[] => [
   `,
 ];
 
-// Drop public policies and the shared helper schema before rebuilding them. Tables retain row-level security
+// The tables keep row-level security while their policies and the helper schema are dropped and rebuilt
 const dropStatements = (): string[] => [
   `
     DO $$
@@ -539,6 +548,7 @@ const collectResources = <R extends { type: string }>(
       if (types.has(resource.type)) {
         throw new Error(`Duplicate resource type "${resource.type}" in feature "${feature.name}"`);
       }
+
       assertFeaturePrefix(feature.name, resource.type, "Resource type");
       types.add(resource.type);
       return resource;
@@ -573,7 +583,7 @@ export const composeSecurity = (features: readonly ServerFeature[]): string[] =>
     const policy = /^\s*CREATE POLICY (\w+)/.exec(statement)?.[1];
     const direct =
       policy &&
-      /(?<!\(SELECT )security\.(user_id|user_groups|user_permissions|is_trusted_write|can|can_any)\(/.exec(statement);
+      /(?<!\(SELECT )security\.(user_id|user_groups|user_permissions|is_trusted_write|can_any)\(/.exec(statement);
     if (direct) {
       throw new Error(
         `Policy "${policy}" must call security.${String(direct[1])}() in a subquery, like "(SELECT security.${String(direct[1])}())", so that it runs once for each statement`,
@@ -581,11 +591,10 @@ export const composeSecurity = (features: readonly ServerFeature[]): string[] =>
     }
   }
 
-  // Literal ownership and access checks must reference a resource registered for that kind of check
-  for (const [, fn, type] of statements.join("\n").matchAll(/security\.(has_access|is_owner)\('([^']+)'/g)) {
-    const resources = fn === "is_owner" ? ctx.ownedResources : ctx.sharedResources;
-    if (!resources.some((resource) => resource.type === type)) {
-      throw new Error(`Resource type "${String(type)}" used in security.${String(fn)}() is not registered`);
+  // Literal access checks must reference a registered shared resource
+  for (const [, type] of statements.join("\n").matchAll(/security\.has_access\('([^']+)'/g)) {
+    if (!ctx.sharedResources.some((resource) => resource.type === type)) {
+      throw new Error(`Resource type "${String(type)}" used in security.has_access() is not registered`);
     }
   }
 
@@ -596,7 +605,7 @@ export const composeSecurity = (features: readonly ServerFeature[]): string[] =>
 export const applySecurity = async (db: Kysely<Database>, features: readonly ServerFeature[]): Promise<void> => {
   const statements = composeSecurity(features);
 
-  // Migration names enter the checksum because a migration can recreate a table and remove its policies
+  // The checksum covers migration names to reapply the policies that a migration removes with its table
   const migrations = features.flatMap((feature) => {
     return Object.keys(feature.migrations ?? {}).map((name) => `${feature.name}/${name}`);
   });

@@ -8,7 +8,7 @@ const PICTURE_TIMEOUT_MS = 10_000;
 
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/webp", "image/jpeg", "image/jxl", "image/avif", "image/gif"]);
 
-export interface UserPicture {
+interface UserPicture {
   mimeType: string;
   data: Buffer;
 }

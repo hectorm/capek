@@ -2,7 +2,7 @@ import { useI18n } from "vue-i18n";
 
 import { useToast } from "@nuxt/ui/composables/useToast";
 
-export interface ResourceToast {
+interface ResourceToast {
   notify: (action: "create" | "update" | "delete", outcome: "success" | "error", description?: string) => void;
 }
 

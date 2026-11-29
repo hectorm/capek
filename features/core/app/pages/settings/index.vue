@@ -145,11 +145,11 @@ const markSettingAsChanged = (setting: SettingDefinition): void => {
   }
 };
 
-const areSettingValuesEqual = (a?: SettingValue, b?: SettingValue): boolean => {
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((value, index) => value === b[index]);
+const areSettingValuesEqual = (left?: SettingValue, right?: SettingValue): boolean => {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((value, index) => value === right[index]);
   }
-  return a === b;
+  return left === right;
 };
 
 const handleSaveAllSettings = async (): Promise<void> => {

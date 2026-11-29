@@ -130,7 +130,7 @@ export default defineTask({
           });
       }
 
-      // Core seed keys live at the root. Other features use a section named after the feature
+      // Seed keys outside Core live in a section named after their feature
       const seedShape: Record<string, z.core.$ZodType> = {};
       for (const { name, seed } of features) {
         const shape = name === "core" ? seed?.schema : seed && { [name]: z.object(seed.schema).prefault({}) };

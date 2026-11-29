@@ -115,7 +115,7 @@ describe("markdown", () => {
     expect(html.querySelector("[popover], [popovertarget]")).toBeNull();
     expect(html.querySelector("dialog, [command], [commandfor]")).toBeNull();
     expect(html.querySelector("video[src], [poster], [background]")).toBeNull();
-    expect([...html.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+    expect([...html.querySelectorAll("img")].map((image) => image.getAttribute("src"))).toEqual([
       null,
       "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
     ]);

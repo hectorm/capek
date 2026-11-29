@@ -190,7 +190,7 @@ export const userRouter = createTRPCRouter({
               fullname: input.fullname,
               email: input.email,
             })
-            .returning(["id"])
+            .returning("id")
             .executeTakeFirstOrThrow();
 
           if ((input.roles && input.roles.length > 0) || (input.groups && input.groups.length > 0)) {
@@ -284,7 +284,7 @@ export const userRouter = createTRPCRouter({
               .updateTable("users")
               .set(updateData)
               .where("id", "=", input.id)
-              .returning(["id"])
+              .returning("id")
               .executeTakeFirst();
 
             if (!updated) {
@@ -350,7 +350,7 @@ export const userRouter = createTRPCRouter({
 
       return withUserTransaction(ctx.user, async (trx) => {
         try {
-          const deleted = await trx.deleteFrom("users").where("id", "=", input.id).returning(["id"]).executeTakeFirst();
+          const deleted = await trx.deleteFrom("users").where("id", "=", input.id).returning("id").executeTakeFirst();
 
           if (!deleted) {
             ctx.logger.warn({ userId: input.id }, "User not found");
@@ -365,7 +365,7 @@ export const userRouter = createTRPCRouter({
           if (isForeignKeyViolation(error)) {
             throw new TRPCError({
               code: "CONFLICT",
-              message: "Transfer ownership or remove links to this user, then try again.",
+              message: "Transfer ownership or remove links to this user, then try again",
               cause: error,
             });
           }

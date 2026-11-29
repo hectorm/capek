@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UFormField from "@nuxt/ui/components/FormField.vue";
 
+import type { PrincipalSearch } from "#layers/core/app/composables/principal-search";
 import type { Principal } from "#layers/core/shared/rbac";
 import { usePrincipalSearch } from "#layers/core/app/composables/principal-search";
 
@@ -11,6 +12,8 @@ const props = defineProps<{
   users: string[];
   // Existing principals supply labels before the first search
   access: Principal[];
+  // A dialog that is opened again keeps the labels of its previous searches
+  principals?: PrincipalSearch;
   disabled?: boolean;
 }>();
 
@@ -19,9 +22,13 @@ const emit = defineEmits<{
   "update:users": [value: string[]];
 }>();
 
-const { search, getLabel, getIcon, preload } = usePrincipalSearch();
+const { search, getLabel, getIcon, preload } = props.principals ?? usePrincipalSearch();
 
 preload(props.access);
+
+const searchUsers = (query?: string): Promise<string[]> => {
+  return search(query, { everyone: true });
+};
 </script>
 
 <template>
@@ -43,10 +50,10 @@ preload(props.access);
       multiple
       class="w-full"
       :icon-fn="getIcon"
-      :search-fn="search"
       :disabled="disabled"
       :label-fn="getLabel"
       :model-value="users"
+      :search-fn="searchUsers"
       :placeholder="$t('components.accessFields.users.placeholder')"
       @update:model-value="emit('update:users', $event)"
     />

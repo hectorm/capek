@@ -5,8 +5,8 @@ const config = useRuntimeConfig();
 
 let logger: pino.Logger | null = null;
 
-const serializeError = pino.stdSerializers.wrapErrorSerializer((err) => {
-  return { message: err.message, cause: err.cause };
+const serializeError = pino.stdSerializers.wrapErrorSerializer((error) => {
+  return { message: error.message, cause: error.cause };
 });
 
 export const useLogger = (): pino.Logger => {

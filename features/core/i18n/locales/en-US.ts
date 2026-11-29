@@ -269,6 +269,7 @@ export default () => ({
   components: {
     pageNavigation: { label: "Pages" },
     accessFields: {
+      everyone: "Everyone signed in",
       editors: {
         label: "Editors",
         placeholder: "Search users and groups",

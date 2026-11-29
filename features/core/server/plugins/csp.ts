@@ -8,8 +8,8 @@ export default defineNitroPlugin((nitroApp) => {
     }
 
     const stamp = (fragments: string[]): void => {
-      fragments.forEach((fragment, i) => {
-        fragments[i] = fragment.replace(/<script(?![^>]*\snonce=)/gi, `$& nonce="${nonce}"`);
+      fragments.forEach((fragment, index) => {
+        fragments[index] = fragment.replace(/<script(?![^>]*\snonce=)/gi, `$& nonce="${nonce}"`);
       });
     };
 

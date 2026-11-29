@@ -8,7 +8,7 @@ import type { PermissionName } from "#layers/core/shared/rbac";
 import { can, canAny } from "#layers/core/server/lib/authz/permissions";
 import { isRLSViolation } from "#layers/core/server/lib/database/errors";
 
-export type TRPCContext = H3EventContext & {
+type TRPCContext = H3EventContext & {
   logger: Logger;
   user: AuthUser | null;
 };
@@ -21,7 +21,7 @@ export const createTRPCContext = (event: H3Event): TRPCContext => {
   };
 };
 
-const t = initTRPC.context<TRPCContext>().create({
+const trpc = initTRPC.context<TRPCContext>().create({
   transformer: superjson,
   isDev: import.meta.dev,
   errorFormatter: ({ shape, error }) => {
@@ -31,8 +31,7 @@ const t = initTRPC.context<TRPCContext>().create({
   },
 });
 
-export const createTRPCRouter = t.router;
-export const createCallerFactory = t.createCallerFactory;
+export const createTRPCRouter = trpc.router;
 
 export const ensureUniqueRouters = (routerRecords: readonly Record<string, unknown>[]): void => {
   const names = new Set<string>();
@@ -44,7 +43,7 @@ export const ensureUniqueRouters = (routerRecords: readonly Record<string, unkno
   }
 };
 
-const authnMiddleware = t.middleware(async ({ ctx, next }) => {
+const authnMiddleware = trpc.middleware(async ({ ctx, next }) => {
   if (!ctx.user) {
     ctx.logger.warn("Authentication required but no user in context");
     throw new TRPCError({
@@ -63,7 +62,7 @@ const authnMiddleware = t.middleware(async ({ ctx, next }) => {
 
 // Gives the procedures the same context as the authentication middleware
 const authzMiddleware = (permissions: PermissionName[], strict = false): typeof authnMiddleware => {
-  return t.middleware(async ({ ctx, next }) => {
+  return trpc.middleware(async ({ ctx, next }) => {
     if (!ctx.user) {
       ctx.logger.warn("Authentication required but no user in context");
       throw new TRPCError({
@@ -89,7 +88,7 @@ const authzMiddleware = (permissions: PermissionName[], strict = false): typeof 
   });
 };
 
-const databaseMiddleware = t.middleware(async ({ next }) => {
+const databaseMiddleware = trpc.middleware(async ({ next }) => {
   const result = await next();
   if (!result.ok && isRLSViolation(result.error.cause)) {
     throw new TRPCError({
@@ -101,7 +100,7 @@ const databaseMiddleware = t.middleware(async ({ next }) => {
   return result;
 });
 
-const procedure = t.procedure.use(databaseMiddleware);
+const procedure = trpc.procedure.use(databaseMiddleware);
 
 export const publicProcedure = procedure;
 export const protectedProcedure = procedure.use(authnMiddleware);

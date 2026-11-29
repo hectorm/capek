@@ -10,7 +10,7 @@ export interface FeatureIntegration {
   files: readonly string[];
 }
 
-export interface IntegratingFeature {
+interface IntegratingFeature {
   name: string;
   root: string;
   // Integrations by the name of their companion feature
@@ -35,6 +35,7 @@ export const readIntegrations = (feature: string, value: unknown = {}): Record<s
       if (!isRecord(integration)) {
         throw invalid;
       }
+
       const { adapter, fallback, files = [] } = integration;
       const isFileList = Array.isArray(files) && files.every((file) => typeof file === "string");
       if (typeof adapter !== "string" || typeof fallback !== "string" || !isFileList) {

@@ -15,6 +15,7 @@ import { sidebarKey } from "#layers/core/app/utils/symbols";
 
 import AppLogo from "#layers/core/app/components/ui/AppLogo.vue";
 import UserMenu from "#layers/core/app/components/ui/UserMenu.vue";
+import { PREFERENCE_COOKIE_MAX_AGE_SEC } from "#layers/core/app/utils/cookies";
 
 const nuxtApp = useNuxtApp();
 const route = useRoute();
@@ -28,7 +29,7 @@ const lgAndLarger = breakpoints.greaterOrEqual("lg");
 
 const sidebarOpen = useCookie(`sidebar_open`, {
   default: () => true,
-  maxAge: 365 * 24 * 60 * 60,
+  maxAge: PREFERENCE_COOKIE_MAX_AGE_SEC,
   sameSite: "lax",
 });
 const slideoverOpen = ref<boolean>(false);
@@ -47,7 +48,7 @@ provide(sidebarKey, { open: readonly(open), toggle });
 
 let focusedPath = route.path;
 
-const focusContent = (): void => {
+const onFocusContent = (): void => {
   const content = page.value?.querySelector("main") ?? page.value;
   if (!content || content.contains(document.activeElement)) {
     return;
@@ -85,7 +86,7 @@ onScopeDispose(
     setTimeout(() => {
       if (route.path !== focusedPath) {
         focusedPath = route.path;
-        focusContent();
+        onFocusContent();
       }
       setNavigating(false);
     });
@@ -98,7 +99,7 @@ onScopeDispose(
     <a
       href="#"
       class="fixed inset-s-4 top-4 z-50 rounded-md bg-default px-3 py-2 text-sm font-medium text-highlighted not-focus:sr-only"
-      @click.prevent="focusContent"
+      @click.prevent="onFocusContent"
     >
       {{ $t("layouts.default.skipToContent") }}
     </a>

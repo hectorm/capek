@@ -231,6 +231,7 @@ export const limitResponse = (response: Response, maxBytes: number, message: str
   if (!response.body) {
     return response;
   }
+
   let bytes = 0;
   const body = response.body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -288,6 +289,7 @@ export const unredactEndpoint = (incoming: Partial<Endpoint>, stored: Endpoint |
     if (value !== undefined && value !== HTTP_REDACTED_VALUE) {
       return value;
     }
+
     kept += storedValue ? 1 : 0;
     return storedValue ?? "";
   };
@@ -296,8 +298,8 @@ export const unredactEndpoint = (incoming: Partial<Endpoint>, stored: Endpoint |
   const apiKey = unredact(incoming.apiKey, stored?.apiKey);
   // Omitting the entire header list preserves the stored headers
   const hidden = stored?.headers.map((h) => ({ ...h, value: HTTP_REDACTED_VALUE })) ?? [];
-  const headers = (incoming.headers ?? hidden).map((h) => {
-    return { ...h, value: unredact(h.value, stored?.headers.find((s) => s.name === h.name)?.value) };
+  const headers = (incoming.headers ?? hidden).map((header) => {
+    return { ...header, value: unredact(header.value, stored?.headers.find((s) => s.name === header.name)?.value) };
   });
 
   if (kept > 0 && url !== stored?.url) {

@@ -12,17 +12,17 @@ const logger = useLogger();
 
 const ID_TOKEN_CONTEXT = "sessions.id_token";
 
-export interface SessionsOptions {
+interface SessionsOptions {
   cookieName: string;
   durationSec: number;
   maxDurationSec: number;
 }
 
-export interface UserSession extends Session {
+interface UserSession extends Session {
   user: User;
 }
 
-export interface SessionValidation {
+interface SessionValidation {
   session: UserSession | null;
   // Set when the expiration was extended and the client needs a new cookie
   fresh: boolean;
@@ -152,7 +152,7 @@ export class Sessions {
         .updateTable("sessions")
         .set({ expiresAt: session.expiresAt })
         .where("id", "=", session.id)
-        .returning(["id"])
+        .returning("id")
         .executeTakeFirst();
       if (!refreshed) {
         logger.debug({ sessionId: session.id, userId: session.userId }, "Session invalidated while being refreshed");

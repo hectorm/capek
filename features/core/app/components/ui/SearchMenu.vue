@@ -34,7 +34,7 @@ const props = withDefaults(
 
 const emit = defineEmits<(e: "update:modelValue", value: ModelValue<TMultiple>) => void>();
 
-const attrs = useAttrs();
+const attributes = useAttrs();
 
 const search = ref<string>();
 const items = shallowRef<Item[]>([]);
@@ -68,11 +68,11 @@ const doSearch = async (value?: string): Promise<void> => {
     }
     const selectedValues = new Set(getSelectedValues());
     const selectedItems = items.value.filter((i) => selectedValues.has(i.value));
-    const searchItems = searchResults.map((v) => ({
-      value: v,
-      label: props.labelFn(v),
-      icon: props.iconFn(v),
-      description: props.descriptionFn(v),
+    const searchItems = searchResults.map((result) => ({
+      value: result,
+      label: props.labelFn(result),
+      icon: props.iconFn(result),
+      description: props.descriptionFn(result),
     }));
     const searchValuesSet = new Set(searchResults);
     const preservedItems = selectedItems.filter((i) => !searchValuesSet.has(i.value));
@@ -96,11 +96,11 @@ const initializeItemsFromModel = (): void => {
   }
 
   const values = Array.isArray(props.modelValue) ? props.modelValue : [props.modelValue];
-  const newItems = values.map((v) => ({
-    value: v,
-    label: props.labelFn(v),
-    icon: props.iconFn(v),
-    description: props.descriptionFn(v),
+  const newItems = values.map((value) => ({
+    value,
+    label: props.labelFn(value),
+    icon: props.iconFn(value),
+    description: props.descriptionFn(value),
   }));
 
   items.value = [...items.value, ...newItems.filter((i) => !items.value.some((e) => e.value === i.value))];
@@ -120,7 +120,7 @@ watch(search, (value) => {
   <USelectMenu
     v-model="internalModelValue"
     v-model:search-term="search"
-    v-bind="attrs"
+    v-bind="attributes"
     :items="items"
     value-key="value"
     :loading="loading"

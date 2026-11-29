@@ -15,10 +15,13 @@ const SeedPrincipalsSchema = z.object({
 });
 
 export const SeedAccessSchema = z
-  .object({ editors: SeedPrincipalsSchema.prefault({}), users: SeedPrincipalsSchema.prefault({}) })
+  .object({
+    editors: SeedPrincipalsSchema.prefault({}),
+    users: SeedPrincipalsSchema.extend({ everyone: z.boolean().default(false) }).prefault({}),
+  })
   .prefault({});
 
-export type SeedAccess = z.output<typeof SeedAccessSchema>;
+type SeedAccess = z.output<typeof SeedAccessSchema>;
 
 export interface SeedContext {
   db: Kysely<Database>;
@@ -31,7 +34,7 @@ export interface SeedContext {
   defer: (fn: () => Promise<void>) => void;
 }
 
-export interface SeedPreparationContext extends Pick<SeedContext, "db" | "logger" | "features"> {
+interface SeedPreparationContext extends Pick<SeedContext, "db" | "logger" | "features"> {
   // Runs a function after the seed transaction ends, whether it commits or not
   deferCleanup: (fn: () => Promise<void> | void) => void;
 }
@@ -55,17 +58,14 @@ export const defineSeed = <S extends z.ZodRawShape, P = undefined>(
   return seed;
 };
 
-export const createSeedContext = (
+const createSeedContext = (
   db: Kysely<Database>,
   logger: Logger,
   features: readonly ServerFeature[],
   defer: SeedContext["defer"],
 ): SeedContext => {
-  // One query resolves all principals. The lookup throws for unknown principals
-  const resolveMany = async (
-    type: PrincipalAccess["type"],
-    names: readonly string[],
-  ): Promise<(name: string) => string> => {
+  // One query resolves all principals and its lookup throws for the unknown ones
+  const resolveMany = async (type: "user" | "group", names: readonly string[]): Promise<(name: string) => string> => {
     const unique = [...new Set(names)];
     const rows =
       unique.length === 0
@@ -87,13 +87,16 @@ export const createSeedContext = (
     const userId = await resolveMany("user", [...access.editors.users, ...access.users.users]);
     const groupId = await resolveMany("group", [...access.editors.groups, ...access.users.groups]);
 
-    const entries = (["editor", "user"] as const).flatMap((role) => {
+    const entries: { name: string; access: PrincipalAccess }[] = (["editor", "user"] as const).flatMap((role) => {
       const principals = role === "editor" ? access.editors : access.users;
       return [
         ...principals.users.map((name) => ({ name, access: { id: userId(name), type: "user", role } as const })),
         ...principals.groups.map((name) => ({ name, access: { id: groupId(name), type: "group", role } as const })),
       ];
     });
+    if (access.users.everyone) {
+      entries.push({ name: "everyone", access: { type: "everyone", role: "user" } });
+    }
 
     await grantResourceAccess(
       db,
@@ -128,12 +131,12 @@ export const runSeeds = async (
   seeds: { seed: SeedDefinition; config: Record<string, unknown> }[],
 ): Promise<void> => {
   // The lock serializes the seeds of concurrent instances
-  await db.connection().execute(async (conn) => {
-    await sql`SELECT pg_advisory_lock(hashtext('core_seed'))`.execute(conn);
+  await db.connection().execute(async (connection) => {
+    await sql`SELECT pg_advisory_lock(hashtext('core_seed'))`.execute(connection);
     try {
       await using cleanup = new AsyncDisposableStack();
       const preparation: SeedPreparationContext = {
-        db: conn,
+        db: connection,
         logger,
         features,
         deferCleanup: (fn) => {
@@ -145,7 +148,7 @@ export const runSeeds = async (
         prepared.push(await seed.prepare?.(config, preparation));
       }
 
-      await conn.transaction().execute(async (trx) => {
+      await connection.transaction().execute(async (trx) => {
         const deferred: (() => Promise<void>)[] = [];
         const ctx = createSeedContext(trx, logger, features, (fn) => deferred.push(fn));
         for (const [index, { seed, config }] of seeds.entries()) {
@@ -156,7 +159,7 @@ export const runSeeds = async (
         }
       });
     } finally {
-      await sql`SELECT pg_advisory_unlock(hashtext('core_seed'))`.execute(conn);
+      await sql`SELECT pg_advisory_unlock(hashtext('core_seed'))`.execute(connection);
     }
   });
 };

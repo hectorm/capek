@@ -1,6 +1,6 @@
 import type { InjectionKey, Ref } from "vue";
 
-export interface SidebarState {
+interface SidebarState {
   open: Readonly<Ref<boolean>>;
   toggle: () => void;
 }

@@ -7,7 +7,7 @@ import type { RouterOutputs } from "#layers/core/app/types/trpc";
 
 type CurrentUser = RouterOutputs["user"]["readOwn"];
 
-export interface UserStore {
+interface UserStore {
   user: Ref<CurrentUser>;
   loading: Ref<boolean>;
   fetch: () => Promise<void>;

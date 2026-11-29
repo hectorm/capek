@@ -20,6 +20,10 @@ Features grant permissions to four built-in roles.
 
 A user's effective permissions combine the roles assigned directly to them and the roles assigned to their groups.
 
+A resource is shared with users, with groups or with everyone signed in. Everyone can only be a user of a resource, and
+each of them still needs the permission from their roles for what they do with it. Sharing with everyone takes the
+permission to list all users. Administrators, auditors and creators have it. Members do not.
+
 ## Configuration
 
 Core reads these variables from the environment. See [`.env.example`](../../.env.example) for examples.
@@ -89,7 +93,8 @@ groups:
 ```
 
 The resources that features seed take an `access` field with the `users` and `groups` that become their `editors` and
-`users`. See `compose.base.yaml` for a complete example.
+`users`. Set `everyone` to `true` under `users` to share a resource with every signed-in user. See `compose.base.yaml`
+for a complete example.
 
 ### Outbound connections
 
@@ -99,7 +104,8 @@ explicitly allowed by `NUXT_ALLOWED_PRIVATE_HOSTS`. This setting uses the same s
 
 Core's HTTP client uses `HTTP_PROXY` and `HTTPS_PROXY` to route requests through a proxy. Loopback hosts and
 destinations in `NO_PROXY` use a direct connection and follow the same destination policy. Proxies resolve destinations
-independently and must enforce their own access rules.
+independently and must enforce their own access rules. Requests identify the application with `NUXT_HTTP_USER_AGENT`,
+which is its name and version by default.
 
 ## Extending
 
@@ -123,9 +129,13 @@ RLS denies access from user transactions.
   subqueries such as `(SELECT security.can_any(...))` so PostgreSQL can evaluate them once per statement. Startup
   rejects application tables without forced RLS and policies that call session helpers directly.
 - Use `withUserTransaction()` for writes and other operations that use the caller's baseline RLS policies. Use
-  `withResourceTransaction()` for resource reads and lists so RLS also receives the resource type and action.
+  `withResourceTransaction()` for resource reads, lists and uses so RLS also receives the resource type and action.
   `sharedResourcePolicies()` generates policies for that scope. Add `scopedSelectPolicy()` alongside the custom `SELECT`
   policy of a resource table to enforce the same distinction between read and list permissions.
+- Do not repeat the rule of a policy in a procedure. Select `resourceAccess()` to ask what the user can do with a row,
+  and call `usableResourceIds()` for the resources that another transaction refers to. Add `resourceAccessFilter()` to a
+  list of shared resources that returns every row or sorts without an index, so the query starts from the grants of the
+  user. The policies still decide each row. A paged search that walks an index is faster without it.
 
 ### Request bodies
 

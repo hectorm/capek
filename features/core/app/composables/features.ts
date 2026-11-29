@@ -18,7 +18,7 @@ const sidebarSections = features
 
 const layoutSetups = features.flatMap((feature) => (feature.setup ? [feature.setup] : []));
 
-export interface AppFeatures {
+interface AppFeatures {
   resolveItems: (items: readonly AppMenuItem[]) => AppMenuItem[];
   home: ComputedRef<string | undefined>;
   navigation: ComputedRef<AppMenuItem[]>;
@@ -45,6 +45,7 @@ export const useAppFeatures = (): AppFeatures => {
         if (!item.tabs) {
           return [item];
         }
+
         const [tab] = resolveItems(typeof item.tabs === "function" ? item.tabs(features) : item.tabs);
         return tab ? [{ ...item, to: tab.to }] : [];
       });
