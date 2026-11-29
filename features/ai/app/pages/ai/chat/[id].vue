@@ -164,7 +164,7 @@ const assistantProps = computed(() => ({
           },
           {
             label: i18n.t("ai.pages.chat.actions.regenerate"),
-            icon: "i-lucide-refresh-cw",
+            icon: "i-lucide-rotate-cw",
             onClick: handleRegenerateMessage,
           },
           {
@@ -477,6 +477,7 @@ definePageMeta({
                 type="button"
                 color="neutral"
                 variant="ghost"
+                icon="i-lucide-ban"
                 :disabled="chatStatus === 'streaming'"
                 :label="$t('ai.pages.chat.actions.cancel')"
                 @click="edit = undefined"
@@ -484,6 +485,7 @@ definePageMeta({
               <UButton
                 size="sm"
                 type="submit"
+                icon="i-lucide-send"
                 :label="$t('ai.pages.chat.actions.resend')"
                 :disabled="
                   !edit.text.trim() ||

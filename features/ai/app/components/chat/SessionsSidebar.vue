@@ -204,7 +204,7 @@ useInfiniteScroll(
             tabindex="-1"
             color="neutral"
             variant="ghost"
-            icon="i-lucide-x"
+            icon="i-lucide-trash-2"
             :aria-label="$t('ai.components.chat.sessionsSidebar.deleteChat')"
             class="absolute inset-e-1 top-1/2 -translate-y-1/2 p-0.5 text-muted opacity-0 transition-opacity group-hover/chat:opacity-100 hover:bg-accented/50 hover:text-primary focus-visible:bg-accented/50 focus-visible:opacity-100"
             @click="onDeleteChat({ id: item.id, title: item.label })"
