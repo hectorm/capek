@@ -193,7 +193,6 @@ export class MockLLMChatCompletionsServer {
     outgoing.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
-      Connection: "keep-alive",
     });
     const write = (index: number): void => {
       const delta = deltas[index];

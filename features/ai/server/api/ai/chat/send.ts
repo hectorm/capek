@@ -150,7 +150,6 @@ export default defineEventHandler(async (event) => {
     setResponseHeaders(event, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
-      Connection: "keep-alive",
     });
     event.node.res.flushHeaders();
 
