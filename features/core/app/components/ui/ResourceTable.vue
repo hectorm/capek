@@ -143,7 +143,7 @@ useInfiniteScroll(
     :loading="table.loading.value"
     :column-pinning="columnPinning"
     :sorting-options="sortingOptions"
-    :ui="{ base: 'overflow-visible', th: 'py-1', td: 'py-2' }"
+    :ui="{ base: 'overflow-visible', th: 'py-1', td: 'py-2', loading: 'text-sm' }"
   >
     <template v-for="column in columns" :key="column.id" #[`${column.id}-header`]>
       <ResourceTableHeader
@@ -209,13 +209,11 @@ useInfiniteScroll(
         </td>
       </tr>
     </template>
+    <template #loading>&nbsp;</template>
     <template #empty>
-      <template v-if="!table.loading.value">
-        <slot name="empty" :filtered="filtered">
-          {{ filtered ? $t("components.resource.noMatches") : $t("components.resource.empty") }}
-        </slot>
-      </template>
-      <template v-else>&nbsp;</template>
+      <slot name="empty" :filtered="filtered">
+        {{ filtered ? $t("components.resource.noMatches") : $t("components.resource.empty") }}
+      </slot>
     </template>
   </UTable>
 </template>
