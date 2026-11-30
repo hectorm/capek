@@ -7,22 +7,20 @@ import { useI18n } from "vue-i18n";
 import UApp from "@nuxt/ui/components/App.vue";
 import UButton from "@nuxt/ui/components/Button.vue";
 import UTextarea from "@nuxt/ui/components/Textarea.vue";
-
-import { locales } from "#layers/core/app/utils/locales";
+import { useLocale } from "@nuxt/ui/composables/useLocale";
 
 defineProps<{
   error: NuxtError;
 }>();
 
 const i18n = useI18n();
+const { code, dir } = useLocale();
 
 const dev = import.meta.dev;
 
-const locale = computed(() => locales[i18n.locale.value].ui);
-
 useHeadSafe(
   computed(() => ({
-    htmlAttrs: { lang: locale.value.code, dir: locale.value.dir },
+    htmlAttrs: { lang: code.value, dir: dir.value },
     meta: [{ charset: "utf-8" }, { name: "viewport", content: "width=device-width, initial-scale=1" }],
     link: [{ rel: "icon", href: "/api/branding/icon" }],
   })),
@@ -35,7 +33,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <UApp :locale="locale">
+  <UApp>
     <div class="flex h-screen flex-col items-center justify-between gap-8 overflow-auto px-4 py-8">
       <div class="flex w-full flex-1 flex-col items-center justify-center gap-4">
         <h1 class="text-6xl font-bold text-primary">

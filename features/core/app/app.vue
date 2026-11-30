@@ -10,6 +10,7 @@ import { NuxtLayout, NuxtLoadingIndicator, NuxtPage, NuxtRouteAnnouncer } from "
 
 import type { ToasterProps } from "@nuxt/ui";
 import UApp from "@nuxt/ui/components/App.vue";
+import { useLocale } from "@nuxt/ui/composables/useLocale";
 
 import { useDevice } from "#layers/core/app/composables/device";
 import { useSettingsStore } from "#layers/core/app/stores/settings";
@@ -20,13 +21,12 @@ const route = useRoute();
 const i18n = useI18n();
 const settingsStore = useSettingsStore();
 const { isMobile } = useDevice();
+const { code, dir } = useLocale();
 
 const toaster: ToasterProps = {
   position: "top-right",
   duration: 2000,
 };
-
-const locale = computed(() => locales[i18n.locale.value].ui);
 
 z.config(locales[i18n.locale.value].zod());
 
@@ -34,7 +34,7 @@ provideSSRWidth(isMobile ? breakpointsTailwind.md : breakpointsTailwind.lg);
 
 useHeadSafe(
   computed(() => ({
-    htmlAttrs: { lang: locale.value.code, dir: locale.value.dir },
+    htmlAttrs: { lang: code.value, dir: dir.value },
     meta: [{ charset: "utf-8" }, { name: "viewport", content: "width=device-width, initial-scale=1" }],
     link: [{ rel: "icon", href: "/api/branding/icon" }],
   })),
@@ -52,7 +52,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <UApp :locale="locale" :toaster="toaster">
+  <UApp :toaster="toaster">
     <NuxtRouteAnnouncer />
     <NuxtLoadingIndicator color="var(--ui-primary)" />
     <NuxtLayout>
