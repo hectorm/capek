@@ -30,11 +30,11 @@ describe("secret encryption", () => {
 
     expect(value).not.toContain("hunter2");
     expect(secrets.decrypt(value, "table.column")).toBe("hunter2");
-    expect(() => secrets.decrypt(value, "table.other")).toThrow("unable to authenticate data");
+    expect(() => secrets.decrypt(value, "table.other")).toThrow("The encrypted value could not be authenticated");
 
     const [format, version, iv = "", ...sealed] = value.split(".");
     const tampered = [format, version, `${iv.startsWith("A") ? "B" : "A"}${iv.slice(1)}`, ...sealed].join(".");
-    expect(() => secrets.decrypt(tampered, "table.column")).toThrow("unable to authenticate data");
+    expect(() => secrets.decrypt(tampered, "table.column")).toThrow("The encrypted value could not be authenticated");
   });
 
   it("rotates the main key without encrypting the values again", async () => {

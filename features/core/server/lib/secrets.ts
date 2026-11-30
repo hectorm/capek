@@ -36,7 +36,11 @@ const open = (key: Buffer, sealed: string, context: string): Buffer => {
   }
   const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 }).setAAD(Buffer.from(context));
   decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]);
+  try {
+    return Buffer.concat([decipher.update(data), decipher.final()]);
+  } catch (error) {
+    throw new Error("The encrypted value could not be authenticated", { cause: error });
+  }
 };
 
 const mainKey = (variable: string, value: string): Buffer => {
