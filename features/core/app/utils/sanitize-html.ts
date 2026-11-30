@@ -1,9 +1,16 @@
 import type { Config } from "dompurify";
 import DOMPurify from "dompurify";
 
+export type NewTabLinks = "all" | "external";
+
+interface SanitizeOptions {
+  returnFragment?: boolean;
+  newTab?: NewTabLinks;
+}
+
 const htmlConfig = {
   USE_PROFILES: { html: true },
-  FORBID_TAGS: ["style", "form", "dialog"],
+  FORBID_TAGS: ["style", "form", "dialog", "template"],
   FORBID_ATTR: [
     "style",
     "class",
@@ -18,37 +25,38 @@ const htmlConfig = {
   ],
 } satisfies Config;
 
-let sanitizer: ReturnType<typeof DOMPurify> | undefined;
+const isExternalLink = (href: string | null): boolean => {
+  return URL.parse(href ?? "", window.location.href)?.origin !== window.location.origin;
+};
 
-const getSanitizer = (): ReturnType<typeof DOMPurify> => {
-  if (sanitizer) {
-    return sanitizer;
-  }
-
-  const purify = DOMPurify();
-  if (!purify.isSupported) {
+export function sanitizeHtml(html: string, options?: SanitizeOptions & { returnFragment?: false }): string;
+export function sanitizeHtml(html: string, options: SanitizeOptions & { returnFragment: true }): DocumentFragment;
+export function sanitizeHtml(
+  html: string,
+  { returnFragment, newTab = "all" }: SanitizeOptions = {},
+): string | DocumentFragment {
+  if (!DOMPurify.isSupported) {
     throw new Error("HTML can only be sanitized in the browser");
   }
 
-  purify.addHook("afterSanitizeAttributes", (node) => {
-    if ("target" in node) {
-      node.setAttribute("target", "_blank");
-      node.setAttribute("rel", "noopener noreferrer nofollow");
-    }
-    if (!node.getAttribute("src")?.startsWith("data:")) {
-      node.removeAttribute("src");
-    }
-  });
+  const fragment = DOMPurify.sanitize(html, { ...htmlConfig, RETURN_DOM_FRAGMENT: true });
 
-  sanitizer = purify;
-  return purify;
-};
+  for (const element of fragment.querySelectorAll('[src]:not([src^="data:"])')) {
+    element.removeAttribute("src");
+  }
 
-export function sanitizeHtml(html: string, options?: { returnFragment?: false }): string;
-export function sanitizeHtml(html: string, options: { returnFragment: true }): DocumentFragment;
-export function sanitizeHtml(html: string, options?: { returnFragment?: boolean }): string | DocumentFragment {
-  const purify = getSanitizer();
-  return options?.returnFragment
-    ? purify.sanitize(html, { ...htmlConfig, RETURN_DOM_FRAGMENT: true })
-    : purify.sanitize(html, htmlConfig);
+  for (const link of fragment.querySelectorAll("a, area")) {
+    if (newTab === "all" || isExternalLink(link.getAttribute("href"))) {
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer nofollow");
+    }
+  }
+
+  if (returnFragment) {
+    return fragment;
+  }
+
+  const template = document.createElement("template");
+  template.content.append(fragment);
+  return template.innerHTML;
 }
