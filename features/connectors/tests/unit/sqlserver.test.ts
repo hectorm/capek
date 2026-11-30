@@ -50,6 +50,13 @@ describe("SQL Server driver", () => {
     }
   });
 
+  it("rejects a number option without a value", async () => {
+    for (const option of ["Packet Size", "ConnectRetryCount", "ConnectRetryInterval"]) {
+      const config = { connectionString: `Server=db.example.com;${option}=;Database=app`, authType: "none" };
+      await expect(new SqlServerDriver().execute(config, "SELECT 1", {})).rejects.toThrow("is not a number");
+    }
+  });
+
   it("connects to the port of a named instance", async () => {
     const server = createServer((socket) => socket.destroy());
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

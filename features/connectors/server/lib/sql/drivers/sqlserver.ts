@@ -318,8 +318,9 @@ export class SqlServerDriver implements SqlDriver {
   }
 
   private toNumber(value: string): number {
-    const parsed = Number(value.trim());
-    if (!Number.isFinite(parsed)) {
+    const trimmed = value.trim();
+    const parsed = Number(trimmed);
+    if (!trimmed || !Number.isFinite(parsed)) {
       throw new Error(`The value "${value}" of the connection string is not a number`);
     }
     return parsed;
