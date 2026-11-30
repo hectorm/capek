@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useInfiniteScroll } from "@vueuse/core";
-import { navigateTo, useSeoMeta } from "nuxt/app";
+import { navigateTo, useRoute, useSeoMeta } from "nuxt/app";
 import {
   computed,
   inject,
@@ -13,7 +13,6 @@ import {
   watch,
 } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
 
 import type { DropdownMenuItem } from "@nuxt/ui";
 import UButton from "@nuxt/ui/components/Button.vue";
