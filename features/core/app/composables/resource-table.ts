@@ -35,6 +35,11 @@ export type ResourceTableColumn<Q extends ResourceTableQuery = ResourceTableQuer
   | { id: string; sortable?: false; filterable?: false }
 );
 
+interface ResourceTablePage<Q extends ResourceTableQuery, R extends { id: string }> {
+  rows: R[];
+  nextCursor?: Q["cursor"];
+}
+
 export interface ResourceTableState<Q extends ResourceTableQuery, R extends { id: string }> {
   query: Readonly<Ref<Q>>;
   loadedQuery: Readonly<ShallowRef<Q>>;
@@ -54,7 +59,9 @@ export const useResourceTable = async <Q extends ResourceTableQuery, R extends {
   // Tables with the same key share their first page
   key: string;
   query: Q;
-  search: (query: Q) => Promise<{ rows: R[]; nextCursor?: Q["cursor"] }>;
+  search: (query: Q) => Promise<ResourceTablePage<Q, R>>;
+  // A first page from the payload for the same query spares the table its own request
+  initial?: ResourceTablePage<Q, R>;
 }): Promise<ResourceTableState<Q, R>> => {
   const query = ref(options.query) as Ref<Q>;
   const rows = shallowRef<R[]>([]);
@@ -118,7 +125,9 @@ export const useResourceTable = async <Q extends ResourceTableQuery, R extends {
   };
 
   try {
-    const firstPage = await usePayloadData(`resource-table:${options.key}`, () => options.search({ ...options.query }));
+    const firstPage =
+      options.initial ??
+      (await usePayloadData(`resource-table:${options.key}`, () => options.search({ ...options.query })));
     rows.value = firstPage?.rows ?? [];
     nextCursor.value = firstPage?.nextCursor;
   } catch (error) {
