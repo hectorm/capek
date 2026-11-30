@@ -69,7 +69,8 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:51234",
     headless: true,
-    extraHTTPHeaders: headers,
+    // API requests do not reuse connections that the server closes when idle
+    extraHTTPHeaders: { Connection: "close", ...headers },
     screenshot: "only-on-failure",
   },
   projects: [
