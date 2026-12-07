@@ -13,6 +13,7 @@ import type { AgentToolset } from "#layers/ai/server/lib/tools";
 import type { Tool } from "#layers/ai/server/lib/tools/define";
 import type { ChatMessagePart, ChatToolPart } from "#layers/ai/shared/chat";
 import type { LlmIncompleteDetails, LlmItem, LlmTool } from "#layers/ai/shared/llm";
+import type { MCPTool } from "#layers/ai/shared/mcp";
 import type { ToolPart } from "#layers/ai/shared/tools";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { SharedResource } from "#layers/core/server/lib/authz/resources";
@@ -36,10 +37,12 @@ import {
   ConcurrentExecutionError,
   MaxIterationsError,
   MaxOutputTokensError,
+  MCPAuthorizationError,
   RefusalError,
   TimeoutError,
 } from "#layers/ai/server/lib/errors";
 import { LlmClient } from "#layers/ai/server/lib/llm/client";
+import { withAuthorization } from "#layers/ai/server/lib/mcp/authorization";
 import { MCPManager } from "#layers/ai/server/lib/mcp/manager";
 import { ensureToolsDiscovered, hasFreshTools } from "#layers/ai/server/lib/mcp/tools";
 import { attachParts, discardSessionParts, keepPart, saveSessionParts } from "#layers/ai/server/lib/parts";
@@ -143,6 +146,7 @@ export class AgentExecutor {
   private iterationCount = 0;
   private partsChars = 0;
   private readonly startedAt: Date;
+  private readonly authorizationPrompts: Uint8Array[] = [];
 
   public constructor(config: AgentExecutorConfig) {
     this.config = config;
@@ -334,18 +338,24 @@ export class AgentExecutor {
         .filter((server) => !hasFreshTools(server))
         .map(async (server) => {
           try {
-            server.cachedTools = await ensureToolsDiscovered(db, server.id, discovery);
+            server.cachedTools = await ensureToolsDiscovered(db, server.id, this.config.user, discovery);
           } catch (error) {
-            logger.error({ mcpServerId: server.id, serverName: server.name, error }, "Failed to discover MCP tools");
+            if (error instanceof MCPAuthorizationError) {
+              this.promptAuthorization(error);
+            } else {
+              logger.error({ mcpServerId: server.id, serverName: server.name, error }, "Failed to discover MCP tools");
+            }
           }
         }),
     );
+    yield* this.authorizationPrompts.splice(0);
 
     const mcpServerBindings: MCPServerBinding[] = mcpServers.map((server) => ({
       id: server.id,
       name: server.name,
       url: server.url,
       headers: server.headers,
+      authType: server.authType,
       stateful: server.stateful,
       toolCallTimeoutSec: server.toolCallTimeoutSec,
       tools: server.cachedTools,
@@ -513,6 +523,7 @@ export class AgentExecutor {
     for (const functionCall of functionCalls) {
       yield* this.handleToolCall(functionCall, tools, items, agent, signal);
     }
+    yield* this.authorizationPrompts.splice(0);
 
     yield encodeStreamEvent(ChatStreamEvents.Status, "");
   }
@@ -612,6 +623,42 @@ export class AgentExecutor {
     }
   }
 
+  // The prompt to connect an MCP server reaches the stream when the step that needs it ends
+  private promptAuthorization(error: MCPAuthorizationError): void {
+    this.authorizationPrompts.push(
+      encodeStreamEvent(ChatStreamEvents.Part, {
+        type: "authorization",
+        mcpServerId: error.mcpServerId,
+        name: error.serverName,
+        scope: error.scope,
+      }),
+    );
+  }
+
+  private async callMcpTool(
+    server: Omit<MCPServerBinding, "tools">,
+    tool: MCPTool,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    try {
+      return await withAuthorization(this.config.user, server, (accessToken, grantId) => {
+        return MCPManager.getInstance().callTool(
+          { ...server, accessToken, grantId },
+          tool,
+          args,
+          this.config.sessionId,
+          signal,
+        );
+      });
+    } catch (error) {
+      if (error instanceof MCPAuthorizationError) {
+        this.promptAuthorization(error);
+      }
+      throw error;
+    }
+  }
+
   private createCodeTool(
     agent: AgentConfig,
     mcpServerBindings: MCPServerBinding[],
@@ -661,9 +708,9 @@ export class AgentExecutor {
           }
 
           const executionResult = await executeCode(args.code, {
-            chatSessionId: this.config.sessionId,
             vfs,
             mcpServers: mcpServerBindings,
+            callMcpTool: (server, tool, toolArgs, toolSignal) => this.callMcpTool(server, tool, toolArgs, toolSignal),
             tools: { toolsets, context },
             maxExecutionMs: agent.timeoutSec * 1000,
             maxMemoryBytes: CODE_MAX_MEMORY_BYTES,
@@ -727,10 +774,7 @@ export class AgentExecutor {
         name: mcpTool.name,
         description: mcpTool.description ?? mcpTool.name,
         parameters: { ...mcpTool.inputSchema, properties: mcpTool.inputSchema.properties ?? {} },
-        execute: (args, context) => {
-          const mcpManager = MCPManager.getInstance();
-          return mcpManager.callTool(server, mcpTool, args, this.config.sessionId, context.signal);
-        },
+        execute: (args, context) => this.callMcpTool(server, mcpTool, args, context.signal),
       },
     }));
   }
@@ -764,9 +808,9 @@ export class AgentExecutor {
           ].join("\n");
 
           const executionResult = await executeCode(wrappedCode, {
-            chatSessionId: this.config.sessionId,
             vfs,
             mcpServers: mcpServerBindings,
+            callMcpTool: (server, tool, toolArgs, toolSignal) => this.callMcpTool(server, tool, toolArgs, toolSignal),
             tools: { toolsets, context },
             maxExecutionMs: agent.timeoutSec * 1000,
             maxMemoryBytes: CODE_MAX_MEMORY_BYTES,
@@ -907,6 +951,7 @@ export class AgentExecutor {
         "aiMcpServers.name",
         "aiMcpServers.url",
         "aiMcpServers.headers",
+        "aiMcpServers.authType",
         "aiMcpServers.stateful",
         "aiMcpServers.toolCallTimeoutSec",
         "aiMcpServers.cachedTools",

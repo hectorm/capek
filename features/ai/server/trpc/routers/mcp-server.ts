@@ -5,10 +5,22 @@ import { z } from "zod/v4";
 
 import type { Endpoint } from "#layers/core/server/lib/http";
 import type { HttpRedactedHeader } from "#layers/core/shared/http";
+import { authorizationCallbackUrl, testAuthorization } from "#layers/ai/server/lib/mcp/authorization";
 import { testConnection } from "#layers/ai/server/lib/mcp/client";
 import { McpServerResource } from "#layers/ai/server/lib/resources";
-import { decryptMcpServerHeaders, encryptMcpServerHeaders } from "#layers/ai/server/lib/secrets";
-import { MCPServerParametersSchema } from "#layers/ai/shared/mcp";
+import {
+  decryptMcpServerClientSecret,
+  decryptMcpServerHeaders,
+  encryptMcpServerClientSecret,
+  encryptMcpServerHeaders,
+} from "#layers/ai/server/lib/secrets";
+import {
+  hasOAuthClientIssuer,
+  MCP_CLIENT_ISSUER_MESSAGE,
+  MCPServerAuthTypeSchema,
+  MCPServerOAuthIssuerSchema,
+  MCPServerParametersSchema,
+} from "#layers/ai/shared/mcp";
 import { AiPermissions } from "#layers/ai/shared/rbac";
 import { can } from "#layers/core/server/lib/authz/permissions";
 import { grantResourceAccess } from "#layers/core/server/lib/authz/resources";
@@ -31,17 +43,21 @@ import { HTTP_REDACTED_VALUE, HttpHeadersSchema, HttpUrlSchema } from "#layers/c
 
 const CONNECTION_TEST_TIMEOUT_MS = 10_000;
 
-type WithRedactedHeaders<T> = Omit<T, "headers"> & {
+type WithRedactedSecrets<T> = Omit<T, "headers" | "oauthClientSecret"> & {
   headers: HttpRedactedHeader[];
+  oauthClientSecret: HttpRedactedHeader["value"] | "";
 };
 
-const redactSecrets = <T extends { headers: string }>(mcpServer: T): WithRedactedHeaders<T> => {
+const redactSecrets = <T extends { headers: string; oauthClientSecret: string }>(
+  mcpServer: T,
+): WithRedactedSecrets<T> => {
   return {
     ...mcpServer,
     headers: decryptMcpServerHeaders(mcpServer.headers).map((header) => ({
       name: header.name,
       value: HTTP_REDACTED_VALUE,
     })),
+    oauthClientSecret: decryptMcpServerClientSecret(mcpServer.oauthClientSecret) ? HTTP_REDACTED_VALUE : "",
   };
 };
 
@@ -56,7 +72,20 @@ export const mcpServerRouter = createTRPCRouter({
       return withResourceTransaction(ctx.user, McpServerResource.type, "read", async (trx) => {
         const mcpServer = await trx
           .selectFrom("aiMcpServers")
-          .select(["id", "name", "description", "url", "headers", "stateful", "toolCallTimeoutSec"])
+          .select([
+            "id",
+            "name",
+            "description",
+            "url",
+            "headers",
+            "authType",
+            "oauthClientId",
+            "oauthClientSecret",
+            "oauthIssuer",
+            "oauthResourceIndicator",
+            "stateful",
+            "toolCallTimeoutSec",
+          ])
           .where("id", "=", input.id)
           .executeTakeFirst();
 
@@ -115,10 +144,16 @@ export const mcpServerRouter = createTRPCRouter({
           description: z.string().max(1000).trim().default(""),
           url: HttpUrlSchema,
           headers: HttpHeadersSchema.optional(),
+          authType: MCPServerAuthTypeSchema.default("headers"),
+          oauthClientId: z.string().max(1000).trim().default(""),
+          oauthClientSecret: z.string().max(1000).trim().default(""),
+          oauthIssuer: MCPServerOAuthIssuerSchema.default(""),
+          oauthResourceIndicator: z.boolean().default(true),
           stateful: z.boolean().default(false),
           access: ResourceAccessSchema.optional(),
         })
-        .extend(MCPServerParametersSchema.shape),
+        .extend(MCPServerParametersSchema.shape)
+        .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
     )
     .mutation(async ({ ctx, input }) => {
       return withUserTransaction(ctx.user, async (trx) => {
@@ -133,6 +168,12 @@ export const mcpServerRouter = createTRPCRouter({
               description: input.description,
               url: input.url,
               headers: encryptMcpServerHeaders(input.headers ?? []),
+              authType: input.authType,
+              oauthClientId: input.oauthClientId,
+              oauthClientSecret: encryptMcpServerClientSecret(input.oauthClientSecret),
+              oauthIssuer: input.oauthIssuer,
+              oauthResourceIndicator: input.oauthResourceIndicator,
+              oauthRegistration: null,
               stateful: input.stateful,
               toolCallTimeoutSec: input.toolCallTimeoutSec ?? null,
               cachedTools: "[]",
@@ -146,7 +187,20 @@ export const mcpServerRouter = createTRPCRouter({
 
           const mcpServer = await trx
             .selectFrom("aiMcpServers")
-            .select(["id", "name", "description", "url", "headers", "stateful", "toolCallTimeoutSec"])
+            .select([
+              "id",
+              "name",
+              "description",
+              "url",
+              "headers",
+              "authType",
+              "oauthClientId",
+              "oauthClientSecret",
+              "oauthIssuer",
+              "oauthResourceIndicator",
+              "stateful",
+              "toolCallTimeoutSec",
+            ])
             .where("id", "=", mcpServerId)
             .executeTakeFirstOrThrow();
 
@@ -176,47 +230,98 @@ export const mcpServerRouter = createTRPCRouter({
           description: z.string().max(1000).trim().optional(),
           url: HttpUrlSchema.optional(),
           headers: HttpHeadersSchema.optional(),
+          authType: MCPServerAuthTypeSchema.optional(),
+          oauthClientId: z.string().max(1000).trim().optional(),
+          oauthClientSecret: z.string().max(1000).trim().optional(),
+          oauthIssuer: MCPServerOAuthIssuerSchema.optional(),
+          oauthResourceIndicator: z.boolean().optional(),
           stateful: z.boolean().optional(),
           access: ResourceAccessSchema.optional(),
         })
         .extend(MCPServerParametersSchema.shape),
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, access, url, headers, ...updateData } = input;
+      const { id, access, url, headers, oauthClientSecret, ...updateData } = input;
 
       return withUserTransaction(ctx.user, async (trx) => {
         try {
           const existing = await trx
             .selectFrom("aiMcpServers")
-            .select(["url", "headers"])
+            .select(["url", "headers", "oauthClientSecret", "oauthClientId", "oauthIssuer", "authType"])
             .where("id", "=", id)
             .forUpdate()
             .executeTakeFirst();
-          const endpoint = unredactEndpoint({ url, headers }, existing ? storedEndpoint(existing) : undefined);
-
-          // A different URL or headers can expose a different set of tools
-          const cachedTools = url !== undefined || headers !== undefined ? "[]" : undefined;
-
-          const mcpServer = await trx
-            .updateTable("aiMcpServers")
-            .set({
-              ...updateData,
-              url: endpoint.url,
-              headers: encryptMcpServerHeaders(endpoint.headers),
-              cachedTools,
-              updatedAt: new Date(),
-            })
-            .where("id", "=", id)
-            .returning(["id", "name", "description", "url", "headers", "stateful", "toolCallTimeoutSec"])
-            .executeTakeFirst();
-
-          if (!mcpServer) {
+          if (!existing) {
             ctx.logger.warn({ mcpServerId: id }, "MCP server not found");
             throw new TRPCError({
               code: "NOT_FOUND",
               message: "MCP server not found or you don't have permission to update it",
             });
           }
+
+          const usesOAuth = (input.authType ?? existing.authType) === "oauth";
+          const oauthClientId = usesOAuth ? (input.oauthClientId ?? existing.oauthClientId) : "";
+          const oauthIssuer = usesOAuth ? (input.oauthIssuer ?? existing.oauthIssuer) : "";
+          if (!hasOAuthClientIssuer({ oauthClientId, oauthIssuer })) {
+            ctx.logger.warn({ mcpServerId: id }, "MCP server client issuer missing");
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: MCP_CLIENT_ISSUER_MESSAGE,
+            });
+          }
+
+          const bindingChanged = existing.oauthIssuer !== oauthIssuer || existing.oauthClientId !== oauthClientId;
+          // The client secret takes the place of the API key and stays with the URL like the headers
+          const endpoint = unredactEndpoint(
+            { url, apiKey: usesOAuth ? oauthClientSecret : "", headers },
+            { ...storedEndpoint(existing), apiKey: decryptMcpServerClientSecret(existing.oauthClientSecret) },
+          );
+
+          if (
+            bindingChanged &&
+            endpoint.apiKey &&
+            (oauthClientSecret === undefined || oauthClientSecret === HTTP_REDACTED_VALUE)
+          ) {
+            ctx.logger.warn({ mcpServerId: id }, "MCP server client secret required");
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "The client secret has to be entered again to change the issuer or client ID",
+            });
+          }
+
+          // A different URL, headers or authorization can expose a different set of tools
+          const changed = url !== undefined || headers !== undefined || updateData.authType !== undefined;
+          const cachedTools = changed ? "[]" : undefined;
+
+          const mcpServer = await trx
+            .updateTable("aiMcpServers")
+            .set({
+              ...updateData,
+              oauthIssuer,
+              oauthClientId,
+              oauthRegistration: bindingChanged || endpoint.url !== existing.url || !usesOAuth ? null : undefined,
+              url: endpoint.url,
+              headers: encryptMcpServerHeaders(endpoint.headers),
+              oauthClientSecret: encryptMcpServerClientSecret(endpoint.apiKey),
+              cachedTools,
+              updatedAt: new Date(),
+            })
+            .where("id", "=", id)
+            .returning([
+              "id",
+              "name",
+              "description",
+              "url",
+              "headers",
+              "authType",
+              "oauthClientId",
+              "oauthClientSecret",
+              "oauthIssuer",
+              "oauthResourceIndicator",
+              "stateful",
+              "toolCallTimeoutSec",
+            ])
+            .executeTakeFirstOrThrow();
 
           await syncSharedResourceAccess(trx, McpServerResource, id, access, "MCP server");
 
@@ -280,17 +385,30 @@ export const mcpServerRouter = createTRPCRouter({
     readPermissions: [AiPermissions.McpServerReadAll, AiPermissions.McpServerReadOwn],
   }),
 
+  readRedirectUri: authorizedProcedure([
+    AiPermissions.McpServerReadAll,
+    AiPermissions.McpServerReadOwn,
+    AiPermissions.McpServerCreate,
+  ]).query(() => {
+    return authorizationCallbackUrl();
+  }),
+
   testConnection: authorizedProcedure([
     AiPermissions.McpServerCreate,
     AiPermissions.McpServerUpdateAll,
     AiPermissions.McpServerUpdateOwn,
   ])
     .input(
-      z.object({
-        id: z.uuid().optional(),
-        url: HttpUrlSchema,
-        headers: HttpHeadersSchema.optional(),
-      }),
+      z
+        .object({
+          id: z.uuid().optional(),
+          url: HttpUrlSchema,
+          headers: HttpHeadersSchema.optional(),
+          authType: MCPServerAuthTypeSchema.default("headers"),
+          oauthClientId: z.string().max(1000).trim().default(""),
+          oauthIssuer: MCPServerOAuthIssuerSchema.default(""),
+        })
+        .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
     )
     .mutation(async ({ ctx, input }) => {
       const { id } = input;
@@ -319,6 +437,19 @@ export const mcpServerRouter = createTRPCRouter({
           code: "FORBIDDEN",
           message: "Insufficient permissions",
         });
+      }
+
+      if (input.authType === "oauth") {
+        return testAuthorization(
+          {
+            name: endpoint.url,
+            url: endpoint.url,
+            headers: endpoint.headers,
+            oauthClientId: input.oauthClientId,
+            oauthIssuer: input.oauthIssuer,
+          },
+          AbortSignal.timeout(CONNECTION_TEST_TIMEOUT_MS),
+        );
       }
 
       return testConnection({

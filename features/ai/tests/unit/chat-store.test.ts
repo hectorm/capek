@@ -1,3 +1,6 @@
+import { setImmediate } from "node:timers/promises";
+
+import type { Mock } from "vitest";
 import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +20,38 @@ vi.mock("nuxt/app", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
 });
+
+const prompt = (mcpServerId: string, scope: string | null = null): object => {
+  return { type: "authorization", mcpServerId, name: mcpServerId, scope };
+};
+
+// An answer asks the user to connect MCP servers and stays in progress until its end
+const startAnswer = (...prompts: object[]): { response: Response; end: () => Promise<void> } => {
+  const { readable, writable } = new TransformStream<Uint8Array>();
+  const writer = writable.getWriter();
+  const events = prompts.map((part) => `event: part\ndata: ${JSON.stringify(part)}\n\n`).join("");
+  void writer.write(new TextEncoder().encode(events));
+  return {
+    response: new Response(readable, { headers: { "Content-Type": "text/event-stream" } }),
+    end: () => writer.close(),
+  };
+};
+
+const sentBody = (post: Mock<typeof fetch>, call: number): Record<string, unknown> => {
+  return JSON.parse(post.mock.calls[call]?.[1]?.body as string) as Record<string, unknown>;
+};
+
+// The server saves the messages of each answer with the IDs that the store sent
+const savedMessages = (post: Mock<typeof fetch>): Promise<object> => {
+  const messages = post.mock.calls.flatMap((_call, index) => {
+    const body = sentBody(post, index);
+    return [
+      { id: body.userMessageId, role: "user", content: body.message },
+      { id: body.assistantMessageId, role: "assistant", content: "" },
+    ];
+  });
+  return Promise.resolve({ messages });
+};
 
 describe("chat selection", () => {
   it("keeps the selected session when an earlier read finishes last", async () => {
@@ -99,6 +134,70 @@ describe("chat history", () => {
     expect(store.messages.get("chat")?.map((m) => m.content)).toEqual(["second", ""]);
     current.resolve(Response.json({}));
     await second;
+  });
+
+  it("asks once in a chat for an MCP server and leaves the earlier answer when the user connects it", async () => {
+    const store = useChatStore(createPinia());
+    const first = startAnswer(prompt("first"), prompt("second"), prompt("first", "search"));
+    const second = startAnswer(prompt("first"), prompt("third"));
+    const post = vi.fn<typeof fetch>().mockResolvedValueOnce(first.response).mockResolvedValueOnce(second.response);
+    vi.stubGlobal("fetch", post);
+    listMessages.mockImplementationOnce(() => savedMessages(post)).mockImplementationOnce(() => savedMessages(post));
+    const shownPrompts = (): unknown[] | undefined => {
+      return store.messages.get("chat")?.map((m) => store.authorizations.get(m.id));
+    };
+
+    void first.end();
+    await store.sendMessage("chat", "Hello");
+    void second.end();
+    await store.sendMessage("chat", "Hello again");
+    expect(shownPrompts()).toEqual([
+      undefined,
+      [prompt("second"), prompt("first", "search")],
+      undefined,
+      [prompt("third")],
+    ]);
+
+    await store.completeAuthorization("chat", "first");
+    expect(shownPrompts()).toEqual([undefined, [prompt("second")], undefined, [prompt("third")]]);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers the last message again when the user connects an MCP server that its answer asked for", async () => {
+    const store = useChatStore(createPinia());
+    const answer = startAnswer(prompt("first"), prompt("second"));
+    const post = vi.fn<typeof fetch>().mockResolvedValueOnce(answer.response).mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", post);
+    listMessages.mockImplementationOnce(() => savedMessages(post));
+
+    void answer.end();
+    await store.sendMessage("chat", "Hello");
+    await store.completeAuthorization("chat", "other");
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await store.completeAuthorization("chat", "first");
+    expect(sentBody(post, 1)).toMatchObject({ message: "Hello", replaceMessageId: sentBody(post, 0).userMessageId });
+  });
+
+  it("waits for the answer in progress to answer again with the connected MCP server", async () => {
+    const store = useChatStore(createPinia());
+    const answer = startAnswer(prompt("server"));
+    const post = vi.fn<typeof fetch>().mockResolvedValueOnce(answer.response).mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", post);
+    listMessages.mockImplementationOnce(() => savedMessages(post));
+
+    const send = store.sendMessage("chat", "Hello");
+    await vi.waitFor(() => {
+      expect(store.authorizations.size).toBe(1);
+    });
+    const completion = store.completeAuthorization("chat", "server");
+    await setImmediate();
+    expect(post).toHaveBeenCalledTimes(1);
+
+    await answer.end();
+    await send;
+    await completion;
+    expect(sentBody(post, 1)).toMatchObject({ message: "Hello", replaceMessageId: sentBody(post, 0).userMessageId });
   });
 
   it("keeps the latest messages and cursor when an earlier refresh finishes last", async () => {

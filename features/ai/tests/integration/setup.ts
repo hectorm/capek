@@ -29,6 +29,15 @@ export default {
             users: { users: ["admin"] },
           },
         },
+        {
+          name: "Mock OAuth MCP",
+          url: "http://localhost:51240/mcp",
+          authType: "oauth",
+          access: {
+            editors: { users: ["admin"] },
+            users: { users: ["admin"] },
+          },
+        },
       ],
       skills: [
         {
@@ -124,6 +133,19 @@ export default {
           },
         },
         {
+          name: "Mock specialist OAuth agent",
+          description: "A specialist agent with an MCP server that users connect",
+          instructions: "You are a helpful specialist agent used for testing.",
+          type: "specialist",
+          llmProvider: "Mock LLM Chat Completions",
+          model: "goody-2",
+          mcpServers: ["Mock OAuth MCP"],
+          access: {
+            editors: { users: ["admin"] },
+            users: { users: ["admin"] },
+          },
+        },
+        {
           name: "Mock specialist chart agent",
           description: "A specialist agent that shows charts",
           instructions: "You are a helpful specialist agent used for testing.",
@@ -195,6 +217,6 @@ export default {
     },
   },
   env: {
-    NUXT_ALLOWED_PRIVATE_HOSTS: "localhost:51235, localhost:51238, localhost:51239",
+    NUXT_ALLOWED_PRIVATE_HOSTS: "localhost:51235, localhost:51238, localhost:51239, localhost:51240, localhost:51241",
   },
 };

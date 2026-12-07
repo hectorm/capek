@@ -34,6 +34,7 @@ export class LegacyConnection implements MCPConnection {
   private readonly headers: Record<string, string>;
   private readonly stateful: boolean;
   private readonly timeoutMs: number | undefined;
+  private accessToken: string | null;
   private _protocolVersion: string = PROTOCOL_VERSIONS.legacy[0];
   private _sessionId: string | null = null;
   private _sseAbortController: AbortController | null = null;
@@ -49,6 +50,7 @@ export class LegacyConnection implements MCPConnection {
     this.headers = Object.fromEntries(options.headers.map((h) => [h.name, h.value]));
     this.stateful = options.stateful;
     this.timeoutMs = options.timeoutMs;
+    this.accessToken = options.accessToken ?? null;
   }
 
   public static async open(options: MCPConnectionOptions): Promise<LegacyConnection> {
@@ -77,6 +79,10 @@ export class LegacyConnection implements MCPConnection {
 
     for (const [key, value] of Object.entries(this.headers)) {
       headers.set(key, value);
+    }
+
+    if (this.accessToken) {
+      headers.set("Authorization", `Bearer ${this.accessToken}`);
     }
 
     if (this._sessionId) {
@@ -339,6 +345,10 @@ export class LegacyConnection implements MCPConnection {
 
     logger.debug({ serverName: this.name, toolName: tool.name, sessionId: this._sessionId }, "MCP tool called");
     return result;
+  }
+
+  public setAccessToken(accessToken: string | null): void {
+    this.accessToken = accessToken;
   }
 
   public async close(): Promise<void> {

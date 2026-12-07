@@ -8,6 +8,10 @@ Each agent answers through an LLM provider, which can be any API compatible with
 skills. Specialist agents answer directly, while triage agents route each request to one of their specialists. With
 Connectors enabled, agents can query the SQL connections assigned to them.
 
+An MCP server can use OAuth, as the
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+describes. Each user connects it from the chat and agents then call it on their behalf.
+
 ## Access
 
 Agents, LLM providers, MCP servers and skills are shared with users, groups or everyone signed in, either as editors,
@@ -24,9 +28,14 @@ with them, and auditors can read all of them. Chats stay private to their user f
 `NUXT_AI_QUICK_CHATS` sets the default prompts of the welcome page, separated by `;`, which can be changed in the
 Settings.
 
+Authorization servers send users back to the `/api/ai/mcp-servers/callback` URL of `NUXT_ROOT_URL`, which must use HTTPS
+unless it is a loopback address. A client registered in advance takes that URL as its redirect URI.
+
 The `ai` section of the [seed configuration](../core/README.md#seed) creates LLM providers, MCP servers, skills and
 agents, as `compose.base.yaml` shows. The `tools` field enables tools and assigns resources to an agent, such as
-`tools: { ai_connectors: ["sales"] }`.
+`tools: { ai_connectors: ["sales"] }`. An MCP server with OAuth sets `authType: "oauth"`, plus `oauthClientId`,
+`oauthClientSecret` and `oauthIssuer` for a client registered in advance and `oauthResourceIndicator: false` for an
+authorization server that rejects the resource parameter.
 
 ## Extending
 

@@ -463,6 +463,6 @@ export class OIDC {
 let oidcInstance: OIDC | null = null;
 
 export const useOIDC = (): OIDC => {
-  oidcInstance ??= new OIDC(config.oidc);
+  oidcInstance ??= new OIDC({ ...config.oidc, rootUrl: config.rootUrl });
   return oidcInstance;
 };

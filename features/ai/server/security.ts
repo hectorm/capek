@@ -35,6 +35,18 @@ const CAN_UPDATE_EXECUTION = `(
   OR (${OWN_EXECUTION} AND (SELECT security.is_trusted_write()))
 )`;
 
+// Users only keep their own tokens while they can use MCP servers
+const OWN_TOKEN = `(
+  ai_mcp_server_tokens.user_id = (SELECT security.user_id())
+  AND (SELECT security.can_any(ARRAY['ai_mcp_server:use:all', 'ai_mcp_server:use:own']))
+)`;
+
+// Users only store tokens for the MCP servers that they can use
+const CAN_WRITE_TOKEN = `(
+  ai_mcp_server_tokens.user_id = (SELECT security.user_id())
+  AND ${resourceAccess(McpServerResource, "use", "ai_mcp_server_tokens.mcp_server_id")}
+)`;
+
 const CAN_WRITE_CHAT_FILES = actionAccess(
   ChatResource.type,
   "update",
@@ -207,6 +219,30 @@ export const aiSecurity: SecurityDefinition = {
 
     // MCP Servers
     ...sharedResourcePolicies(McpServerResource),
+
+    // MCP Server Tokens
+    ...protectTable("ai_mcp_server_tokens"),
+    `
+      CREATE POLICY ai_mcp_server_tokens_select ON public.ai_mcp_server_tokens
+        FOR SELECT
+        USING ${OWN_TOKEN};
+    `,
+    `
+      CREATE POLICY ai_mcp_server_tokens_insert ON public.ai_mcp_server_tokens
+        FOR INSERT
+        WITH CHECK ${CAN_WRITE_TOKEN};
+    `,
+    `
+      CREATE POLICY ai_mcp_server_tokens_update ON public.ai_mcp_server_tokens
+        FOR UPDATE
+        USING ${CAN_WRITE_TOKEN}
+        WITH CHECK ${CAN_WRITE_TOKEN};
+    `,
+    `
+      CREATE POLICY ai_mcp_server_tokens_delete ON public.ai_mcp_server_tokens
+        FOR DELETE
+        USING ${OWN_TOKEN};
+    `,
 
     // Skills
     ...sharedResourcePolicies(SkillResource),

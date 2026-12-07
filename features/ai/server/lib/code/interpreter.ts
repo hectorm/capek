@@ -12,8 +12,8 @@ import type {
 import type { VirtualFileSystem } from "#layers/ai/server/lib/code/vfs";
 import type { AgentToolset } from "#layers/ai/server/lib/tools";
 import type { ToolContext } from "#layers/ai/server/lib/tools/define";
+import type { MCPTool } from "#layers/ai/shared/mcp";
 import { AbortError } from "#layers/ai/server/lib/errors";
-import { MCPManager } from "#layers/ai/server/lib/mcp/manager";
 import { findAgentTool, truncate } from "#layers/ai/server/lib/tools";
 import { useLogger } from "#layers/core/server/lib/logger";
 
@@ -47,9 +47,14 @@ export interface ExecutionResult {
 }
 
 export interface ExecuteCodeOptions {
-  chatSessionId: string;
   vfs: VirtualFileSystem;
   mcpServers: MCPServerBinding[];
+  callMcpTool: (
+    server: MCPServerBinding,
+    tool: MCPTool,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ) => Promise<string>;
   tools?: { toolsets: AgentToolset[]; context: ToolContext };
   maxExecutionMs: number;
   maxMemoryBytes: number;
@@ -221,7 +226,7 @@ export const executeCode = async (code: string, options: ExecuteCodeOptions): Pr
 
     const callStart = Date.now();
     try {
-      const output = await MCPManager.getInstance().callTool(server, tool, args, options.chatSessionId, signal);
+      const output = await options.callMcpTool(server, tool, args, signal);
       mcpCallLogs.push({
         serverName,
         toolName,

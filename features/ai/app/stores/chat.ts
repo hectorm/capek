@@ -1,9 +1,10 @@
 import type { ComputedRef, Ref, ShallowRef } from "vue";
+import { until } from "@vueuse/core";
 import { useNuxtApp } from "nuxt/app";
 import { defineStore } from "pinia";
 import { computed, ref, shallowReactive, shallowRef, triggerRef } from "vue";
 
-import type { ChatMessagePart, ChatStreamError } from "#layers/ai/shared/chat";
+import type { ChatAuthorizationPart, ChatMessagePart, ChatStreamError } from "#layers/ai/shared/chat";
 import type { ChatSession } from "#layers/ai/shared/schema";
 import type { RouterOutputs } from "#layers/core/app/types/trpc";
 import { ChatStreamErrors, ChatStreamEvents } from "#layers/ai/shared/chat";
@@ -34,6 +35,7 @@ interface ChatStore {
   currentSessionId: Ref<string | null>;
   messages: ShallowRef<Map<string, ChatMessage[]>>;
   activeStreams: Ref<Map<string, StreamState>>;
+  authorizations: Ref<Map<string, ChatAuthorizationPart[]>>;
   currentSession: ComputedRef<ChatSession | null>;
   currentMessages: ComputedRef<ChatMessage[]>;
   isLoadingSessions: Ref<boolean>;
@@ -53,6 +55,7 @@ interface ChatStore {
   sendMessage: (sessionId: string, content: string, replaceMessageId?: string) => Promise<boolean>;
   retryMessage: (sessionId: string, messageId: string) => Promise<void>;
   regenerateMessage: (sessionId: string, messageId: string) => Promise<void>;
+  completeAuthorization: (sessionId: string, mcpServerId: string) => Promise<void>;
   deleteMessage: (sessionId: string, messageId: string) => Promise<void>;
   getStream: (sessionId: string) => StreamState | undefined;
   abortStream: (sessionId: string) => boolean;
@@ -67,6 +70,7 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
   const messages = shallowRef<Map<string, ChatMessage[]>>(new Map());
   const messagesNextCursors = ref<Map<string, MessagesCursor>>(new Map());
   const activeStreams = ref<Map<string, StreamState>>(new Map());
+  const authorizations = ref<Map<string, ChatAuthorizationPart[]>>(new Map());
   const unsentMessageIds = new Set<string>();
   const isLoadingSessions = ref<boolean>(false);
   const latestMessageLoads = shallowReactive(new Map<string, symbol>());
@@ -287,6 +291,12 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
     }
   };
 
+  const findAskingAnswer = (sessionId: string, mcpServerId: string): ChatMessage | undefined => {
+    return messages.value.get(sessionId)?.find((m) => {
+      return authorizations.value.get(m.id)?.some((prompt) => prompt.mcpServerId === mcpServerId);
+    });
+  };
+
   const sendMessage = async (sessionId: string, content: string, replaceMessageId?: string): Promise<boolean> => {
     const previousMessages = messages.value.get(sessionId) ?? [];
     if (replaceMessageId && !previousMessages.some((m) => m.id === replaceMessageId && m.role === "user")) {
@@ -412,6 +422,17 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
             }
           },
           onPart: (part) => {
+            if (part.type === "authorization") {
+              // A chat asks for an MCP server in the first answer that needs it
+              const answer = findAskingAnswer(sessionId, part.mcpServerId);
+              if (!answer || answer.id === tempAssistantMessageId) {
+                const prompts = authorizations.value.get(tempAssistantMessageId) ?? [];
+                const others = prompts.filter((prompt) => prompt.mcpServerId !== part.mcpServerId);
+                authorizations.value.set(tempAssistantMessageId, [...others, part]);
+              }
+              return;
+            }
+
             const sessionMessages = messages.value.get(sessionId);
             if (!sessionMessages) {
               return;
@@ -509,6 +530,27 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
     }
 
     await retryMessage(sessionId, previousUserMessage.id);
+  };
+
+  // The chat answers its last message again when its last answer asked for the MCP server that the user connected
+  const completeAuthorization = async (sessionId: string, mcpServerId: string): Promise<void> => {
+    const answer = findAskingAnswer(sessionId, mcpServerId);
+    if (!answer) {
+      return;
+    }
+    const prompts = authorizations.value.get(answer.id) ?? [];
+    const others = prompts.filter((prompt) => prompt.mcpServerId !== mcpServerId);
+    authorizations.value.set(answer.id, others);
+    if (answer.id !== messages.value.get(sessionId)?.at(-1)?.id) {
+      return;
+    }
+
+    const stream = activeStreams.value.get(sessionId);
+    await until(() => activeStreams.value.has(sessionId)).toBe(false);
+    const message = messages.value.get(sessionId)?.findLast((m) => m.role === "user");
+    if (message && !stream?.controller.signal.aborted) {
+      await retryMessage(sessionId, message.id);
+    }
   };
 
   const deleteMessage = async (sessionId: string, messageId: string): Promise<void> => {
@@ -636,6 +678,7 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
     currentSessionId,
     messages,
     activeStreams,
+    authorizations,
     currentSession,
     currentMessages,
     isLoadingSessions,
@@ -655,6 +698,7 @@ export const useChatStore = defineStore("ai.chat", (): ChatStore => {
     sendMessage,
     retryMessage,
     regenerateMessage,
+    completeAuthorization,
     deleteMessage,
     getStream,
     abortStream,

@@ -34,5 +34,16 @@ export const ChatToolPartSchema = z.discriminatedUnion("type", [ChatChartPartSch
 
 export type ChatToolPart = z.infer<typeof ChatToolPartSchema>;
 
+// The chat shows the prompt to connect the MCP server in the answer that asked for it and does not save it
+export interface ChatAuthorizationPart {
+  type: "authorization";
+  mcpServerId: string;
+  name: string;
+  scope: string | null;
+}
+
 export type ChatMessagePart =
-  { type: "text"; text: string } | { type: "tool"; id: string; name: string; description: string } | ChatToolPart;
+  | { type: "text"; text: string }
+  | { type: "tool"; id: string; name: string; description: string }
+  | ChatToolPart
+  | ChatAuthorizationPart;

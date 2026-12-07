@@ -552,7 +552,7 @@ describe.each([
     resource: McpServerResource,
     permission: "McpServer" as const,
     insert: insertMcpServer,
-    values: { url: "http://mcp.localhost/mcp", headers: "" },
+    values: { url: "http://mcp.localhost/mcp", headers: "", oauth_client_secret: "" },
   },
   { resource: SkillResource, permission: "Skill" as const, insert: insertSkill, values: {} },
   {
@@ -1011,6 +1011,80 @@ describe("execution policies", () => {
   });
 });
 
+describe("token policies", () => {
+  const quinn = crypto.randomUUID();
+  const rosa = crypto.randomUUID();
+  const member = [...AiRolePermissions[Roles.Member]];
+  let mcpServerId: string;
+  let otherServerId: string;
+  let tokenId: string;
+
+  const token = (userId: string, serverId: string): Record<string, unknown> => ({
+    mcp_server_id: serverId,
+    user_id: userId,
+    issuer: "https://auth.example.com",
+    client_id: "client",
+    resource: "http://mcp.localhost/mcp",
+    server_url: "http://mcp.localhost/mcp",
+    access_token: "",
+  });
+
+  beforeAll(async () => {
+    await insertUsers(db, { quinn, rosa });
+    mcpServerId = await insertMcpServer(db, "token-server", { authType: "oauth" });
+    otherServerId = await insertMcpServer(db, "token-other-server", { authType: "oauth" });
+    await db
+      .insertInto("aiMcpServerAccess")
+      .values([
+        { mcpServerId, userId: quinn, role: "user" },
+        { mcpServerId, userId: rosa, role: "user" },
+      ])
+      .execute();
+
+    tokenId = crypto.randomUUID();
+    await insertRow(db, "ai_mcp_server_tokens", { id: tokenId, ...token(quinn, mcpServerId) });
+  });
+
+  it("only shows a token to its user while they can use MCP servers", async () => {
+    const visibleTokens = (userId: string, permissions: PermissionName[]): Promise<number> => {
+      return asUser({ id: userId, permissions }, (trx) => countRows(trx, "ai_mcp_server_tokens", { id: tokenId }));
+    };
+    await expect(visibleTokens(quinn, member)).resolves.toBe(1);
+    await expect(visibleTokens(rosa, member)).resolves.toBe(0);
+    await expect(visibleTokens(quinn, [AiPermissions.McpServerReadOwn])).resolves.toBe(0);
+  });
+
+  it("only lets users store their own tokens for the MCP servers that they can use", async () => {
+    const store = (userId: string, values: Record<string, unknown>): Promise<void> => {
+      return asUser({ id: userId, permissions: member }, (trx) => insertRow(trx, "ai_mcp_server_tokens", values));
+    };
+    await expect(store(rosa, token(quinn, mcpServerId))).rejects.toThrow(/row-level security/);
+    await expect(store(rosa, token(rosa, otherServerId))).rejects.toThrow(/row-level security/);
+    await expect(store(rosa, token(rosa, mcpServerId))).resolves.toBeUndefined();
+  });
+
+  it("only lets users update their own tokens for servers they can use", async () => {
+    const update = (userId: string, values: Record<string, unknown>): Promise<bigint> => {
+      return asUser({ id: userId, permissions: member }, (trx) => {
+        return updateRows(trx, "ai_mcp_server_tokens", values, { id: tokenId });
+      });
+    };
+    await expect(update(rosa, { scope: "read" })).resolves.toBe(0n);
+    await expect(update(quinn, { scope: "read" })).resolves.toBe(1n);
+    await expect(update(quinn, { mcp_server_id: otherServerId })).rejects.toThrow(/row-level security/);
+  });
+
+  it("only lets users delete their own tokens", async () => {
+    const remove = (userId: string): Promise<bigint> => {
+      return asUser({ id: userId, permissions: member }, (trx) => {
+        return deleteRows(trx, "ai_mcp_server_tokens", { id: tokenId });
+      });
+    };
+    await expect(remove(rosa)).resolves.toBe(0n);
+    await expect(remove(quinn)).resolves.toBe(1n);
+  });
+});
+
 describe("system policies", () => {
   const pat = crypto.randomUUID();
 
@@ -1024,6 +1098,15 @@ describe("system policies", () => {
     const triageAgentId = await insertAgent(db, "system-triage", { type: "triage" });
     await db.insertInto("aiLlmProviderAccess").values({ llmProviderId, userId: pat, role: "editor" }).execute();
     await db.insertInto("aiMcpServerAccess").values({ mcpServerId, userId: pat, role: "editor" }).execute();
+    await insertRow(db, "ai_mcp_server_tokens", {
+      mcp_server_id: mcpServerId,
+      user_id: pat,
+      issuer: "https://auth.example.com",
+      client_id: "client",
+      resource: "http://mcp.localhost/mcp",
+      server_url: "http://mcp.localhost/mcp",
+      access_token: "",
+    });
     await db.insertInto("aiSkillAccess").values({ skillId, userId: pat, role: "editor" }).execute();
     await db.insertInto("aiAgentAccess").values({ agentId, userId: pat, role: "editor" }).execute();
     await db.insertInto("aiAgentMcpServers").values({ agentId, mcpServerId }).execute();
@@ -1068,6 +1151,7 @@ describe("system policies", () => {
     "ai_llm_provider_access",
     "ai_mcp_servers",
     "ai_mcp_server_access",
+    "ai_mcp_server_tokens",
     "ai_skills",
     "ai_skill_access",
     "ai_agents",

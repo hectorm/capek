@@ -2,7 +2,7 @@ import type { ColumnType, Insertable, Selectable, Updateable } from "kysely";
 
 import type { LlmItem } from "#layers/ai/shared/llm";
 import type { LlmProviderApiType } from "#layers/ai/shared/llm-provider";
-import type { MCPTool } from "#layers/ai/shared/mcp";
+import type { MCPServerAuthType, MCPTool } from "#layers/ai/shared/mcp";
 import type { OpenAIFunctionParameters } from "#layers/ai/shared/openai";
 import type { ResourceAccessTable } from "#layers/core/shared/schema";
 
@@ -95,6 +95,12 @@ export interface McpServersTable {
   description: string;
   url: string;
   headers: string;
+  authType: MCPServerAuthType;
+  oauthClientId: string;
+  oauthClientSecret: string;
+  oauthIssuer: string;
+  oauthResourceIndicator: boolean;
+  oauthRegistration: string | null;
   stateful: boolean;
   toolCallTimeoutSec: number | null;
   cachedTools: ColumnType<MCPTool[], string, string>;
@@ -113,6 +119,28 @@ export type McpServerAccessTable = ResourceAccessTable<"mcpServerId">;
 
 export type McpServerAccess = Selectable<McpServerAccessTable>;
 export type NewMcpServerAccess = Insertable<McpServerAccessTable>;
+
+////////////////////////////////
+
+export interface McpServerTokensTable {
+  id: ColumnType<string, string | undefined, never>;
+  mcpServerId: ColumnType<string, string, never>;
+  userId: ColumnType<string, string, never>;
+  serverUrl: string;
+  issuer: string;
+  clientId: string;
+  resource: string;
+  scope: string;
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAt: Date | null;
+  createdAt: ColumnType<Date, never, never>;
+  updatedAt: ColumnType<Date, never, Date>;
+}
+
+export type McpServerToken = Selectable<McpServerTokensTable>;
+export type NewMcpServerToken = Insertable<McpServerTokensTable>;
+export type McpServerTokenUpdate = Updateable<McpServerTokensTable>;
 
 ////////////////////////////////
 

@@ -107,6 +107,7 @@ export class ModernConnection implements MCPConnection {
   private readonly headers: Record<string, string>;
   private readonly timeoutMs: number | undefined;
   private readonly protocolVersion: string;
+  private accessToken: string | null;
 
   private constructor(options: MCPConnectionOptions, protocolVersion: string) {
     this.name = options.name;
@@ -114,6 +115,7 @@ export class ModernConnection implements MCPConnection {
     this.headers = Object.fromEntries(options.headers.map((h) => [h.name, h.value]));
     this.timeoutMs = options.timeoutMs;
     this.protocolVersion = protocolVersion;
+    this.accessToken = options.accessToken ?? null;
   }
 
   public static async open(options: MCPConnectionOptions): Promise<ModernConnection | null> {
@@ -154,6 +156,9 @@ export class ModernConnection implements MCPConnection {
       "MCP-Protocol-Version": this.protocolVersion,
       "Mcp-Method": method,
     });
+    if (this.accessToken) {
+      headers.set("Authorization", `Bearer ${this.accessToken}`);
+    }
 
     const { result } = await request(
       this.url,
@@ -209,6 +214,10 @@ export class ModernConnection implements MCPConnection {
 
     logger.debug({ serverName: this.name, toolName: tool.name }, "MCP tool called");
     return result;
+  }
+
+  public setAccessToken(accessToken: string | null): void {
+    this.accessToken = accessToken;
   }
 
   public close(): Promise<void> {

@@ -12,6 +12,15 @@ export default defineAppFeature({
       permissions: [AiPermissions.ChatListAll, AiPermissions.ChatListOwn],
     },
   ],
+  settingsTabs: [
+    {
+      label: "ai.pages.settings.connections.tab",
+      icon: "i-lucide-plug",
+      to: "/settings/ai/connections",
+      permissions: [AiPermissions.McpServerUseAll, AiPermissions.McpServerUseOwn],
+      order: 30,
+    },
+  ],
   studioTabs: [
     {
       label: "ai.pages.studio.agents.tab",

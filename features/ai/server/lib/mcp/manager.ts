@@ -43,10 +43,18 @@ const closeClient = async (serverName: string, client: Promise<MCPConnection>): 
 
 export interface MCPToolServer extends MCPServer {
   toolCallTimeoutSec: number | null;
+  accessToken: string | null;
+  grantId: string | null;
+}
+
+interface MCPSessionClient {
+  config: string;
+  grantId: string | null;
+  client: Promise<MCPConnection>;
 }
 
 interface MCPSession {
-  clients: Map<string, { config: string; client: Promise<MCPConnection> }>;
+  clients: Map<string, MCPSessionClient>;
   calls: number;
   lastUsedAt: number;
 }
@@ -67,7 +75,7 @@ export class MCPManager {
   }
 
   public async getOrCreateClient(
-    { name, url, headers, stateful }: MCPServer,
+    { name, url, headers, stateful, accessToken, grantId }: MCPToolServer,
     chatSessionId: string,
   ): Promise<MCPConnection> {
     if (cluster.isWorker) {
@@ -75,24 +83,25 @@ export class MCPManager {
     }
 
     const session = this.sessions.get(chatSessionId) ?? {
-      clients: new Map<string, { config: string; client: Promise<MCPConnection> }>(),
+      clients: new Map<string, MCPSessionClient>(),
       calls: 0,
       lastUsedAt: 0,
     };
     session.lastUsedAt = Date.now();
     this.sessions.set(chatSessionId, session);
 
+    // Leaving the OAuth token out keeps the session across its refreshes
     const config = JSON.stringify([url, headers, stateful]);
     const existing = session.clients.get(name);
-    if (existing?.config === config) {
+    if (existing?.config === config && existing.grantId === grantId) {
       return existing.client;
     }
     if (existing) {
       void closeClient(name, existing.client);
     }
 
-    const client = connect({ name, url, headers, stateful });
-    session.clients.set(name, { config, client });
+    const client = connect({ name, url, headers, stateful, accessToken });
+    session.clients.set(name, { config, grantId, client });
 
     client.catch(() => {
       if (session.clients.get(name)?.client === client) {
@@ -148,11 +157,11 @@ export class MCPManager {
 
     if (cluster.isWorker && MCPManager.ipcClient) {
       const ipcTimeoutMs = callTimeoutMs + IPC_TIMEOUT_GRACE_MS;
-      const { name, url, headers, stateful, toolCallTimeoutSec } = server;
+      const { name, url, headers, stateful, toolCallTimeoutSec, accessToken, grantId } = server;
       return (await MCPManager.ipcClient.send(
         {
           type: "callTool",
-          server: { name, url, headers, stateful, toolCallTimeoutSec },
+          server: { name, url, headers, stateful, toolCallTimeoutSec, accessToken, grantId },
           tool,
           args,
           chatSessionId,
@@ -175,6 +184,7 @@ export class MCPManager {
       const aborted = once(callSignal, "abort").then(() => Promise.reject(callSignal.reason as Error));
       const connection = await Promise.race([client, aborted]);
       callSignal.throwIfAborted();
+      connection.setAccessToken(server.accessToken);
       const callResult = await connection.callTool(tool, args, { signal: callSignal, timeoutMs: callTimeoutMs });
       if (callResult.isError) {
         throw new Error(`Tool error: ${mcpResultText(callResult)}`);

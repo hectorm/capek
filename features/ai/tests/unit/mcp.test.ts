@@ -53,7 +53,15 @@ const clients: MCPConnection[] = [];
 const chatSessionIds: string[] = [];
 
 const server = (path: string): MCPToolServer => {
-  return { name: "test", url: `${SERVER_URL}/${path}`, headers: [], stateful: false, toolCallTimeoutSec: 5 };
+  return {
+    name: "test",
+    url: `${SERVER_URL}/${path}`,
+    headers: [],
+    stateful: false,
+    toolCallTimeoutSec: 5,
+    accessToken: null,
+    grantId: null,
+  };
 };
 
 const tool = (name: string): MCPTool => {
@@ -283,6 +291,25 @@ describe("MCP manager", () => {
     expect(requests.at(-1)?.path).toBe("/rotated");
   });
 
+  it("keeps the session of a server whose token is refreshed until its grant changes", async () => {
+    const manager = MCPManager.getInstance();
+    const chatSessionId = createChatSessionId();
+    const call = (accessToken: string, grantId: string): Promise<string> => {
+      return manager.callTool({ ...server("session"), accessToken, grantId }, tool("count"), {}, chatSessionId);
+    };
+
+    await call("first", "grant");
+    await call("second", "grant");
+    expect(sent("Authorization").filter((request) => request.includes("tools/call"))).toEqual([
+      "/session tools/call Bearer first",
+      "/session tools/call Bearer second",
+    ]);
+    expect(sessions).toBe(1);
+
+    await call("third", "other-grant");
+    expect(sessions).toBe(2);
+  });
+
   it("does not call a tool whose time is over while it connects", async () => {
     const manager = MCPManager.getInstance();
     const chatSessionId = createChatSessionId();
@@ -400,6 +427,7 @@ describe("MCP client", () => {
       name: "test",
       url: SERVER_URL,
       headers: [],
+      authType: "headers" as const,
       stateful: false,
       toolCallTimeoutSec: null,
       tools: listed,
@@ -422,7 +450,7 @@ describe("MCP client", () => {
       `const servers = await import("/servers/index.js"); const skills = await import("/skills/index.js");
        return [...Object.keys(servers), ...Object.keys(skills)];`,
       {
-        chatSessionId: crypto.randomUUID(),
+        callMcpTool: () => Promise.reject(new Error("No MCP server")),
         vfs,
         mcpServers: [binding],
         maxExecutionMs: 10_000,

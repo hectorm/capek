@@ -8,7 +8,14 @@ import type { AgentExecution, AgentToolCall, ChatMessage, ChatTable, NewAgent } 
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { Database } from "#layers/core/shared/schema";
 import { AgentExecutor } from "#layers/ai/server/lib/agents/executor";
-import { MaxIterationsError, MaxOutputTokensError, RefusalError, TimeoutError } from "#layers/ai/server/lib/errors";
+import {
+  MaxIterationsError,
+  MaxOutputTokensError,
+  MCPAuthorizationError,
+  RefusalError,
+  TimeoutError,
+} from "#layers/ai/server/lib/errors";
+import { withAuthorization } from "#layers/ai/server/lib/mcp/authorization";
 import { loadTable } from "#layers/ai/server/lib/tables";
 import { getToolProviders } from "#layers/ai/server/lib/tools";
 import { AiRolePermissions } from "#layers/ai/shared/rbac";
@@ -29,6 +36,7 @@ import { CoreRolePermissions, Roles } from "#layers/core/shared/rbac";
 
 vi.mock("#layers/core/server/lib/http", { spy: true });
 vi.mock("#layers/ai/server/lib/tools", { spy: true });
+vi.mock("#layers/ai/server/lib/mcp/authorization", { spy: true });
 
 // Stand-in tools of another feature include one that tells what it does and others that show a chart or a table
 const provider: FeatureToolProvider = {
@@ -698,5 +706,38 @@ describe("agent executor", () => {
 
     expect(requests[1]?.messages.at(-1)?.content).toBe("Scanned \uFFFD\uFFFD");
     expect((await answers(chat)).map((message) => message.content)).toEqual(["Scanned."]);
+  });
+
+  it("answers without an MCP server that the user has not connected", async () => {
+    const chat = await createChat();
+    const id = await insertMcpServer(db, `oauth-${crypto.randomUUID()}`, { authType: "oauth" });
+    await db.insertInto("aiAgentMcpServers").values({ agentId: chat.agentId, mcpServerId: id }).execute();
+    vi.mocked(withAuthorization).mockRejectedValueOnce(new MCPAuthorizationError({ id, name: "Search" }));
+
+    fakeModel([answer("Done.")]);
+    const result = await send(chat, "Search.");
+
+    expect(result.parts).toEqual([{ type: "authorization", mcpServerId: id, name: "Search", scope: null }]);
+    expect((await answers(chat)).map((message) => message.content)).toEqual(["Done."]);
+  });
+
+  it("asks the user to connect an MCP server that denies a tool call", async () => {
+    const chat = await createChat();
+    const id = await insertMcpServer(db, `oauth-${crypto.randomUUID()}`, { authType: "oauth" });
+    await db.insertInto("aiAgentMcpServers").values({ agentId: chat.agentId, mcpServerId: id }).execute();
+    vi.mocked(withAuthorization)
+      .mockResolvedValueOnce({ tools: [{ name: "search", inputSchema: { type: "object" } }], ttlMs: 1000 })
+      .mockRejectedValueOnce(new MCPAuthorizationError({ id, name: "Search" }, "search"));
+    const search = { id: "call-9", type: "function", function: { name: "search", arguments: "{}" } };
+
+    const requests = fakeModel([answer(null, [search]), answer("Done.")]);
+    const result = await send(chat, "Search.");
+
+    expect(result.parts).toEqual([{ type: "authorization", mcpServerId: id, name: "Search", scope: "search" }]);
+    expect(requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      content: 'Error: Connect the MCP server "Search" to continue',
+    });
+    expect((await answers(chat)).map((message) => message.content)).toEqual(["Done."]);
   });
 });

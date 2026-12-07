@@ -47,6 +47,20 @@ export class ConcurrentExecutionError extends Error {
   }
 }
 
+export class MCPAuthorizationError extends Error {
+  public readonly mcpServerId: string;
+  public readonly serverName: string;
+  public readonly scope: string | null;
+
+  public constructor(server: { id: string; name: string }, scope: string | null = null) {
+    super(`Connect the MCP server "${server.name}" to continue`);
+    this.name = "MCPAuthorizationError";
+    this.mcpServerId = server.id;
+    this.serverName = server.name;
+    this.scope = scope;
+  }
+}
+
 export const failure = (message?: string | null): Error => {
   return new Error(`AI service completion request failed: ${message ?? "unknown error"}`);
 };

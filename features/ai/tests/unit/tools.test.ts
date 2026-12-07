@@ -227,7 +227,7 @@ describe("agent tools", () => {
 
     const context = { user: { id: alice } } as ToolContext;
     const options = {
-      chatSessionId: crypto.randomUUID(),
+      callMcpTool: () => Promise.reject(new Error("No MCP server")),
       vfs,
       mcpServers: [],
       tools: { toolsets, context },

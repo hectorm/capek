@@ -1,6 +1,6 @@
 import type { AgentToolset } from "#layers/ai/server/lib/tools";
 import type { Tool } from "#layers/ai/server/lib/tools/define";
-import type { MCPTool } from "#layers/ai/shared/mcp";
+import type { MCPServerAuthType, MCPTool } from "#layers/ai/shared/mcp";
 import type { OpenAIFunctionParameters } from "#layers/ai/shared/openai";
 import type { HttpHeader } from "#layers/core/shared/http";
 import { VirtualFileSystem } from "#layers/ai/server/lib/code/vfs";
@@ -10,6 +10,7 @@ export interface MCPServerBinding {
   name: string;
   url: string;
   headers: HttpHeader[];
+  authType: MCPServerAuthType;
   stateful: boolean;
   toolCallTimeoutSec: number | null;
   tools: MCPTool[];

@@ -41,9 +41,8 @@ replaces during a rotation.
 
 - `single-user` runs requests as the admin user configured with the `NUXT_SINGLE_USER_*` variables, without a sign-in
   step.
-- `oidc` uses an OpenID Connect provider. Set `NUXT_OIDC_ISSUER`, `NUXT_OIDC_CLIENT_ID`, `NUXT_OIDC_CLIENT_SECRET` and
-  `NUXT_OIDC_ROOT_URL`. Use the public application URL as the root URL and register its `/api/login/callback` URL with
-  the provider.
+- `oidc` uses an OpenID Connect provider. Set `NUXT_OIDC_ISSUER`, `NUXT_OIDC_CLIENT_ID` and `NUXT_OIDC_CLIENT_SECRET`,
+  and register the `/api/login/callback` URL of `NUXT_ROOT_URL` with the provider.
 - `proxy` uses a trusted reverse proxy to authenticate users. Configure the proxy to replace incoming authentication
   headers with the authenticated user's identity and the shared secret. The required headers default to
   `X-Forwarded-User`, `X-Forwarded-Preferred-Username`, `X-Forwarded-Email` and `X-Proxy-Secret`. Set

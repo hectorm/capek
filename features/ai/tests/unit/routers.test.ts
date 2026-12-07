@@ -10,12 +10,14 @@ import type { MCPTool } from "#layers/ai/shared/mcp";
 import type { PermissionName, RoleName } from "#layers/core/shared/rbac";
 import type { Database } from "#layers/core/shared/schema";
 import { ensureToolsDiscovered } from "#layers/ai/server/lib/mcp/tools";
+import { decryptMcpServerClientSecret } from "#layers/ai/server/lib/secrets";
 import { agentRouter } from "#layers/ai/server/trpc/routers/agent";
 import { chatMessageRouter } from "#layers/ai/server/trpc/routers/chat-message";
 import { chatSessionRouter } from "#layers/ai/server/trpc/routers/chat-session";
 import { chatTableRouter } from "#layers/ai/server/trpc/routers/chat-table";
 import { llmProviderRouter } from "#layers/ai/server/trpc/routers/llm-provider";
 import { mcpServerRouter } from "#layers/ai/server/trpc/routers/mcp-server";
+import { mcpServerTokenRouter } from "#layers/ai/server/trpc/routers/mcp-server-token";
 import { skillRouter } from "#layers/ai/server/trpc/routers/skill";
 import { AiPermissions, AiRolePermissions } from "#layers/ai/shared/rbac";
 import {
@@ -30,7 +32,9 @@ import {
   insertUsers,
 } from "#layers/ai/tests/unit/helpers/db";
 import { createTRPCRouter } from "#layers/core/server/trpc/init";
+import { HTTP_REDACTED_VALUE } from "#layers/core/shared/http";
 import { CoreRolePermissions, Roles } from "#layers/core/shared/rbac";
+import { authUser } from "#layers/core/tests/unit/helpers/db";
 import { runtimeConfig } from "#layers/core/tests/unit/helpers/nitro-config";
 
 let db: Kysely<Database>;
@@ -53,11 +57,15 @@ const router = createTRPCRouter({
   chatTable: chatTableRouter,
   llmProvider: llmProviderRouter,
   mcpServer: mcpServerRouter,
+  mcpServerToken: mcpServerTokenRouter,
   skill: skillRouter,
 });
 const rolePermissions = (role: RoleName): PermissionName[] => {
   return [...CoreRolePermissions[role], ...AiRolePermissions[role]];
 };
+
+// Tool discovery runs on behalf of the user who chats
+const discoverer = authUser({ id: alice, permissions: rolePermissions(Roles.Member) });
 
 beforeAll(async () => {
   endpoint = http.createServer((incoming, outgoing) => {
@@ -174,15 +182,30 @@ describe("connection test", () => {
 });
 
 describe("tool discovery", () => {
+  const grantUse = async (id: string): Promise<void> => {
+    await db.insertInto("aiMcpServerAccess").values({ mcpServerId: id, userId: alice, role: "user" }).execute();
+  };
+
+  it("requires access before reading cached tools", async () => {
+    const id = await insertMcpServer(db, "private tools", {
+      cachedTools: JSON.stringify([{ name: "private", inputSchema: { type: "object" } }]),
+      cachedToolsExpiresAt: new Date(Date.now() + 60_000),
+    });
+    await expect(ensureToolsDiscovered(db, id, discoverer)).rejects.toThrow(/MCP server not found/);
+    expect(requests).toEqual([]);
+  });
+
   it("is not repeated at once for a server without tools", async () => {
-    await expect(ensureToolsDiscovered(db, mcpServerId)).rejects.toThrow(/403 Forbidden/);
-    expect(await ensureToolsDiscovered(db, mcpServerId)).toEqual([]);
+    await grantUse(mcpServerId);
+    await expect(ensureToolsDiscovered(db, mcpServerId, discoverer)).rejects.toThrow(/403 Forbidden/);
+    expect(await ensureToolsDiscovered(db, mcpServerId, discoverer)).toEqual([]);
 
     expect(requests).toEqual(["POST /mcp -"]);
   });
 
   it("is repeated when the time to keep the tools of a server is over", async () => {
     const id = await insertMcpServer(db, "tools", { url: `${endpointUrl}/tools` });
+    await grantUse(id);
     const expire = async (): Promise<void> => {
       await db
         .updateTable("aiMcpServers")
@@ -194,13 +217,13 @@ describe("tool discovery", () => {
     const read: MCPTool = { name: "read", inputSchema: { type: "object" } };
 
     toolList = { tools: [search], ttlMs: 60 * 60 * 1000 };
-    expect(await ensureToolsDiscovered(db, id)).toEqual([search]);
+    expect(await ensureToolsDiscovered(db, id, discoverer)).toEqual([search]);
     toolList = { tools: [search, read] };
-    expect(await ensureToolsDiscovered(db, id)).toEqual([search]);
+    expect(await ensureToolsDiscovered(db, id, discoverer)).toEqual([search]);
     expect(requests).toEqual(["POST /tools -", "POST /tools -"]);
 
     await expire();
-    expect(await ensureToolsDiscovered(db, id)).toEqual([search, read]);
+    expect(await ensureToolsDiscovered(db, id, discoverer)).toEqual([search, read]);
     expect(requests).toHaveLength(4);
 
     const { cachedToolsExpiresAt } = await db
@@ -213,14 +236,15 @@ describe("tool discovery", () => {
 
     await expire();
     toolList = null;
-    expect(await ensureToolsDiscovered(db, id)).toEqual([search, read]);
+    expect(await ensureToolsDiscovered(db, id, discoverer)).toEqual([search, read]);
   });
 
   it("stops at the deadline of its caller", async () => {
     const id = await insertMcpServer(db, "slow", { url: `${endpointUrl}/slow` });
+    await grantUse(id);
 
     for (let index = 0; index < 2; index++) {
-      await expect(ensureToolsDiscovered(db, id, AbortSignal.timeout(200))).rejects.toMatchObject({
+      await expect(ensureToolsDiscovered(db, id, discoverer, AbortSignal.timeout(200))).rejects.toMatchObject({
         name: "TimeoutError",
       });
     }
@@ -422,6 +446,88 @@ describe("shared resource", () => {
       creator.mcpServer.create({ name: "unsaved", url: `${endpointUrl}/mcp`, headers: [], access: missing }),
     ).rejects.toThrow("One or more users or groups do not exist");
     expect(await db.selectFrom("aiMcpServers").select("id").where("name", "=", "unsaved").execute()).toEqual([]);
+  });
+});
+
+describe("MCP server authorization", () => {
+  it("hides the client secret and keeps it for the issuer and client that it was entered for", async () => {
+    const creator = createTestCaller(router, { id: alice, permissions: rolePermissions(Roles.Creator) });
+    const oauth = { authType: "oauth" as const, oauthClientId: "client", oauthIssuer: "https://login.example.com" };
+
+    const created = await creator.mcpServer.create({
+      name: "oauth-server",
+      url: `${endpointUrl}/mcp`,
+      oauthClientSecret: "client-secret",
+      ...oauth,
+    });
+    expect(created).toMatchObject({ ...oauth, oauthClientSecret: HTTP_REDACTED_VALUE });
+
+    await creator.mcpServer.update({ id: created.id, oauthClientSecret: HTTP_REDACTED_VALUE, ...oauth });
+    const stored = await db
+      .selectFrom("aiMcpServers")
+      .select("oauthClientSecret")
+      .where("id", "=", created.id)
+      .executeTakeFirstOrThrow();
+    expect(decryptMcpServerClientSecret(stored.oauthClientSecret)).toBe("client-secret");
+
+    await expect(
+      creator.mcpServer.update({ id: created.id, oauthIssuer: "https://login.example.org" }),
+    ).rejects.toThrow("The client secret has to be entered again to change the issuer or client ID");
+  });
+
+  it("keeps an absent client secret empty when editing a header-only server", async () => {
+    const creator = createTestCaller(router, { id: alice, permissions: rolePermissions(Roles.Creator) });
+    const created = await creator.mcpServer.create({ name: "headers-only", url: endpointUrl });
+    expect(created.oauthClientSecret).toBe("");
+    await expect(
+      creator.mcpServer.update({ id: created.id, url: `${endpointUrl}/moved`, oauthClientSecret: "" }),
+    ).resolves.toMatchObject({ oauthClientSecret: "" });
+  });
+
+  it("requires the issuer of a client registered in advance", async () => {
+    const creator = createTestCaller(router, { id: alice, permissions: rolePermissions(Roles.Creator) });
+
+    await expect(
+      creator.mcpServer.create({ name: "unpinned", url: `${endpointUrl}/mcp`, authType: "oauth", oauthClientId: "c" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("only lists and deletes the tokens of the user", async () => {
+    const id = await insertMcpServer(db, "token-list-server", { authType: "oauth" });
+    await db
+      .insertInto("aiMcpServerAccess")
+      .values([
+        { mcpServerId: id, userId: alice, role: "user" },
+        { mcpServerId: id, userId: mallory, role: "user" },
+      ])
+      .execute();
+    const token = {
+      mcpServerId: id,
+      serverUrl: endpointUrl,
+      issuer: "https://login.example.com",
+      clientId: "c",
+      resource: endpointUrl,
+    };
+    await db
+      .insertInto("aiMcpServerTokens")
+      .values([
+        { ...token, userId: alice, scope: "", accessToken: "" },
+        { ...token, userId: mallory, scope: "", accessToken: "" },
+      ])
+      .execute();
+    const owner = createTestCaller(router, { id: alice, permissions: rolePermissions(Roles.Member) });
+    const other = createTestCaller(router, { id: mallory, permissions: rolePermissions(Roles.Member) });
+
+    await expect(owner.mcpServerToken.search({ search: "token-list" })).resolves.toEqual({
+      mcpServerTokens: [{ id, name: "token-list-server", description: "" }],
+      nextCursor: undefined,
+    });
+
+    await other.mcpServerToken.delete({ mcpServerId: id });
+    await expect(other.mcpServerToken.delete({ mcpServerId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(owner.mcpServerToken.search({ search: "token-list" })).resolves.toMatchObject({
+      mcpServerTokens: [{ id }],
+    });
   });
 });
 

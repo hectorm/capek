@@ -3,7 +3,11 @@ import type { Kysely } from "kysely";
 import type { NewAgent, NewChatSession, NewLlmProvider, NewMcpServer, NewSkill } from "#layers/ai/shared/schema";
 import type { Database } from "#layers/core/shared/schema";
 import aiFeature from "#layers/ai/server/feature";
-import { encryptLlmProviderSecrets, encryptMcpServerHeaders } from "#layers/ai/server/lib/secrets";
+import {
+  encryptLlmProviderSecrets,
+  encryptMcpServerClientSecret,
+  encryptMcpServerHeaders,
+} from "#layers/ai/server/lib/secrets";
 import { createTestDb } from "#layers/core/tests/unit/helpers/db";
 
 export { asUser, closeDb, createTestCaller, insertUsers, isSuperuser } from "#layers/core/tests/unit/helpers/db";
@@ -42,6 +46,12 @@ export const insertMcpServer = async (
       description: "",
       url: "http://mcp.localhost/mcp",
       headers: encryptMcpServerHeaders([]),
+      authType: "headers",
+      oauthClientId: "",
+      oauthClientSecret: encryptMcpServerClientSecret(""),
+      oauthIssuer: "",
+      oauthResourceIndicator: true,
+      oauthRegistration: null,
       stateful: false,
       toolCallTimeoutSec: null,
       cachedTools: JSON.stringify([]),

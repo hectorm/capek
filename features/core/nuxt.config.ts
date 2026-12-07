@@ -158,6 +158,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     databaseUrl: "file://./.data/pglite",
     databaseMaxConnections: 10,
+    rootUrl: "http://localhost:3000",
     authMode: "single-user",
     singleUser: {
       username: "admin",
@@ -165,7 +166,6 @@ export default defineNuxtConfig({
       email: "admin@localhost",
     },
     oidc: {
-      rootUrl: "http://localhost:3000",
       issuer: "",
       discoveryCacheDurationSec: 60 * 60, // 1 hour
       authorizationEndpoint: "",

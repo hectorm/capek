@@ -2,8 +2,10 @@ import { setTimeout } from "node:timers/promises";
 
 import { z } from "zod/v4";
 
+import type { OAuthChallenge } from "#layers/ai/server/lib/mcp/oauth";
 import type { EndpointInit } from "#layers/core/server/lib/http";
 import { describeError } from "#layers/ai/server/lib/errors";
+import { parseChallenge } from "#layers/ai/server/lib/mcp/oauth";
 import { SSEProcessor } from "#layers/ai/server/lib/sse";
 import { fetchEndpoint, limitResponse, readErrorBody, readErrorMessage } from "#layers/core/server/lib/http";
 
@@ -42,13 +44,20 @@ export class MCPRequestError extends Error {
   public readonly status: number;
   public readonly code: number | null;
   public readonly data: unknown;
+  public readonly challenge: OAuthChallenge | null;
 
-  public constructor(message: string, status: number, error?: z.infer<typeof JSONRPCErrorSchema>) {
+  public constructor(
+    message: string,
+    status: number,
+    error?: z.infer<typeof JSONRPCErrorSchema>,
+    challenge: OAuthChallenge | null = null,
+  ) {
     super(message);
     this.name = "MCPRequestError";
     this.status = status;
     this.code = error?.code ?? null;
     this.data = error?.data;
+    this.challenge = challenge;
   }
 }
 
@@ -69,7 +78,13 @@ const send = async (url: string, init: EndpointInit): Promise<Response> => {
   if (!response.ok) {
     const body = await readErrorBody(response.body);
     const error = parseResponse(body)?.error;
-    throw new MCPRequestError(`MCP request failed: ${await readErrorMessage(response, body)}`, response.status, error);
+    const challenge = parseChallenge(response.headers.get("WWW-Authenticate"));
+    throw new MCPRequestError(
+      `MCP request failed: ${await readErrorMessage(response, body)}`,
+      response.status,
+      error,
+      challenge,
+    );
   }
   return limitResponse(
     response,

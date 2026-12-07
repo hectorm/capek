@@ -1,8 +1,12 @@
 import http from "node:http";
 
+import type { MockOAuthServer } from "./oauth-server";
+
 export interface MockMCPServerOptions {
   port: number;
   modern?: boolean;
+  // The server only answers the requests with a token of this authorization server
+  authorization?: MockOAuthServer;
 }
 
 interface JSONRPCRequest {
@@ -25,12 +29,14 @@ export class MockMCPServer {
   private server: http.Server | null = null;
   private readonly port: number;
   private readonly modern: boolean;
+  private readonly authorization: MockOAuthServer | undefined;
   private readonly sessions = new Set<string>();
   private sessionCounter = 0;
 
   public constructor(options: MockMCPServerOptions) {
     this.port = options.port;
     this.modern = options.modern ?? true;
+    this.authorization = options.authorization;
   }
 
   public async start(): Promise<void> {
@@ -61,7 +67,24 @@ export class MockMCPServer {
   }
 
   private handleRequest(incoming: http.IncomingMessage, outgoing: http.ServerResponse): void {
-    if (incoming.url === "/mcp") {
+    const metadataUrl = `http://localhost:${String(this.port)}/.well-known/oauth-protected-resource/mcp`;
+    if (this.authorization && incoming.url === "/.well-known/oauth-protected-resource/mcp") {
+      outgoing.writeHead(200, { "Content-Type": "application/json" });
+      outgoing.end(
+        JSON.stringify({
+          resource: `http://localhost:${String(this.port)}/mcp`,
+          authorization_servers: [this.authorization.issuer],
+          scopes_supported: ["mcp"],
+        }),
+      );
+    } else if (
+      this.authorization &&
+      incoming.url === "/mcp" &&
+      !this.authorization.isValid(incoming.headers.authorization?.replace(/^Bearer /, ""))
+    ) {
+      outgoing.writeHead(401, { "WWW-Authenticate": `Bearer resource_metadata="${metadataUrl}", scope="mcp"` });
+      outgoing.end();
+    } else if (incoming.url === "/mcp") {
       this.handleMCP(incoming, outgoing);
     } else {
       outgoing.writeHead(404, { "Content-Type": "application/json" });

@@ -476,6 +476,29 @@ export default (): ReturnType<typeof enUS> => ({
               label: "URL",
               placeholder: "http://example.com/mcp",
             },
+            authType: {
+              label: "Autorización",
+              headers: "Cabeceras",
+              oauth: "OAuth",
+            },
+            oauthClientId: {
+              label: "ID de cliente",
+              placeholder: "Introduzca el ID de cliente",
+              hint: 'Cliente registrado con la URI de redirección "{redirectUri}"',
+            },
+            oauthClientSecret: {
+              label: "Secreto de cliente",
+              placeholder: "Introduzca el secreto de cliente",
+            },
+            oauthIssuer: {
+              label: "Servidor de autorización",
+              placeholder: "https://login.example.com",
+              required: "Un ID de cliente necesita el emisor de su servidor de autorización",
+            },
+            oauthResourceIndicator: {
+              label: "Indicador de recurso",
+              description: "Identificar el servidor MCP en las solicitudes de autorización",
+            },
             headers: {
               label: "Cabeceras personalizadas",
               namePlaceholder: "Nombre de cabecera",
@@ -598,6 +621,32 @@ export default (): ReturnType<typeof enUS> => ({
             },
           },
         },
+        connections: {
+          title: "Mis conexiones",
+          description: "Servidores MCP que los agentes usan en su nombre",
+          tab: "Mis conexiones",
+          table: {
+            name: "Nombre",
+            description: "Descripción",
+          },
+          actions: {
+            delete: {
+              success: {
+                title: "Éxito",
+                description: "Conexión eliminada correctamente",
+              },
+              error: {
+                title: "Error",
+                description: "Error al eliminar la conexión",
+              },
+            },
+          },
+          delete: {
+            title: "Eliminar conexión",
+            description: "Confirmar la eliminación permanente de esta conexión",
+            confirm: '¿Está seguro de que desea eliminar la conexión "{name}"?',
+          },
+        },
       },
     },
     components: {
@@ -605,6 +654,11 @@ export default (): ReturnType<typeof enUS> => ({
         label: "Seleccionar agente",
       },
       chat: {
+        authorizationPrompt: {
+          title: "Conectar {name}",
+          description: "Conecte este servidor MCP para que sus agentes puedan usarlo en su nombre",
+          connect: "Conectar",
+        },
         renameModal: {
           title: "Renombrar sesión de chat",
           description: "Introducir un nuevo título para esta sesión de chat",

@@ -69,8 +69,8 @@ beforeAll(async () => {
   Object.assign(runtimeConfig, {
     session: { cookieName: "session", durationSec: 3600, maxDurationSec: 86400 },
     branding: { logo: "/acme/logo.svg", icon: "/api/logout" },
+    rootUrl: "http://localhost:3000",
     oidc: {
-      rootUrl: "http://localhost:3000",
       issuer: "https://idp.localhost",
       discoveryCacheDurationSec: 3600,
       authorizationEndpoint: "https://idp.localhost/authorize",

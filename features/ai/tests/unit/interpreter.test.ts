@@ -6,7 +6,7 @@ import { executeCode } from "#layers/ai/server/lib/code/interpreter";
 import { longestStall } from "#layers/ai/tests/unit/helpers/event-loop";
 
 const options = (overrides: Partial<ExecuteCodeOptions> = {}): ExecuteCodeOptions => ({
-  chatSessionId: crypto.randomUUID(),
+  callMcpTool: () => Promise.reject(new Error("No MCP server")),
   vfs: createVFS([], []),
   mcpServers: [],
   maxExecutionMs: 10_000,

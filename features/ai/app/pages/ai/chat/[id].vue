@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useInfiniteScroll } from "@vueuse/core";
+import { useBroadcastChannel, useEventListener, useInfiniteScroll } from "@vueuse/core";
 import { navigateTo, useRoute, useSeoMeta } from "nuxt/app";
 import {
   computed,
@@ -32,11 +32,13 @@ import { useChatSessionDelete } from "#layers/ai/app/composables/chat-session-de
 import { useAnswerError } from "#layers/ai/app/composables/answer-error";
 import { useAgentStore } from "#layers/ai/app/stores/agent";
 import { useChatStore } from "#layers/ai/app/stores/chat";
+import { MCP_SERVER_CONNECTED_CHANNEL } from "#layers/ai/shared/mcp";
 import { AiPermissions } from "#layers/ai/shared/rbac";
 import { copyToClipboard } from "#layers/core/app/utils/clipboard";
 import { definePageMeta } from "#layers/core/app/utils/page-meta";
 import { sidebarKey } from "#layers/core/app/utils/symbols";
 
+import AuthorizationPrompt from "#layers/ai/app/components/chat/AuthorizationPrompt.vue";
 import ChartFrame from "#layers/ai/app/components/chat/ChartFrame.vue";
 import MessageContent from "#layers/ai/app/components/chat/MessageContent.vue";
 import LazyRenameModal from "#layers/ai/app/components/chat/RenameModal.vue";
@@ -66,6 +68,7 @@ const { describeAnswerError } = useAnswerError();
 const toast = useToast();
 const overlay = useOverlay();
 const confirmDelete = useChatSessionDelete();
+const { channel: connectedServers } = useBroadcastChannel({ name: MCP_SERVER_CONNECTED_CHANNEL });
 
 const sidebar = inject(sidebarKey);
 
@@ -376,9 +379,24 @@ const handleDeleteMessage = async (
   }
 };
 
+const handleConnectedServer = async (mcpServerId: string): Promise<void> => {
+  try {
+    await chatStore.completeAuthorization(sessionId.value, mcpServerId);
+  } catch (error) {
+    console.error("Failed to retry message", error);
+    toast.add({
+      color: "error",
+      title: i18n.t("ai.pages.chat.actions.retryMessage.error.title"),
+      description: describeAnswerError(error, i18n.t("ai.pages.chat.actions.retryMessage.error.description")),
+    });
+  }
+};
+
 const handleBeforeUnload = (): void => {
   chatStore.abortStream(sessionId.value);
 };
+
+useEventListener(connectedServers, "message", (event: MessageEvent<string>) => void handleConnectedServer(event.data));
 
 useInfiniteScroll(
   messagesContainer,
@@ -457,6 +475,12 @@ definePageMeta({
         :should-scroll-to-bottom="uiMessages.length > 1"
       >
         <template #content="{ message }">
+          <AuthorizationPrompt
+            v-for="authorization in chatStore.authorizations.get(message.id)"
+            :key="authorization.mcpServerId"
+            class="mb-2"
+            :authorization="authorization"
+          />
           <form v-if="edit && message.id === edit.id" class="flex flex-col gap-2" @submit.prevent="handleSubmit(edit)">
             <UTextarea
               ref="editField"

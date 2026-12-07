@@ -2,12 +2,22 @@ import { sql } from "kysely";
 import { z } from "zod/v4";
 
 import { AgentResource, LlmProviderResource, McpServerResource, SkillResource } from "#layers/ai/server/lib/resources";
-import { encryptLlmProviderSecrets, encryptMcpServerHeaders } from "#layers/ai/server/lib/secrets";
+import {
+  encryptLlmProviderSecrets,
+  encryptMcpServerClientSecret,
+  encryptMcpServerHeaders,
+} from "#layers/ai/server/lib/secrets";
 import { parseSkillParameters } from "#layers/ai/server/lib/skills/validator";
 import { collectToolProviders, hasToolResources, listToolResources } from "#layers/ai/server/lib/tools/define";
 import { canAgentUseTools, NewAgentSettingsSchema } from "#layers/ai/shared/agent";
 import { LlmProviderApiTypeSchema } from "#layers/ai/shared/llm-provider";
-import { MCPServerParametersSchema } from "#layers/ai/shared/mcp";
+import {
+  hasOAuthClientIssuer,
+  MCP_CLIENT_ISSUER_MESSAGE,
+  MCPServerAuthTypeSchema,
+  MCPServerOAuthIssuerSchema,
+  MCPServerParametersSchema,
+} from "#layers/ai/shared/mcp";
 import { defineSeed, SeedAccessSchema } from "#layers/core/server/lib/seed";
 import { HttpHeadersSchema, HttpUrlSchema } from "#layers/core/shared/http";
 
@@ -27,10 +37,16 @@ const SeedMCPServerSchema = z
     description: z.string().max(1000).trim().default(""),
     url: HttpUrlSchema,
     headers: HttpHeadersSchema.optional(),
+    authType: MCPServerAuthTypeSchema.default("headers"),
+    oauthClientId: z.string().max(1000).trim().default(""),
+    oauthClientSecret: z.string().max(1000).trim().default(""),
+    oauthIssuer: MCPServerOAuthIssuerSchema.default(""),
+    oauthResourceIndicator: z.boolean().default(true),
     stateful: z.boolean().default(false),
     access: SeedAccessSchema,
   })
-  .extend(MCPServerParametersSchema.shape);
+  .extend(MCPServerParametersSchema.shape)
+  .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] });
 
 const SeedSkillSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -116,6 +132,12 @@ export const aiSeed = defineSeed({
             description: mcpConfig.description,
             url: mcpConfig.url,
             headers: encryptMcpServerHeaders(mcpConfig.headers ?? []),
+            authType: mcpConfig.authType,
+            oauthClientId: mcpConfig.oauthClientId,
+            oauthClientSecret: encryptMcpServerClientSecret(mcpConfig.oauthClientSecret),
+            oauthIssuer: mcpConfig.oauthIssuer,
+            oauthResourceIndicator: mcpConfig.oauthResourceIndicator,
+            oauthRegistration: null,
             stateful: mcpConfig.stateful,
             toolCallTimeoutSec: mcpConfig.toolCallTimeoutSec ?? null,
             cachedTools: "[]",

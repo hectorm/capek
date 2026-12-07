@@ -14,12 +14,18 @@ import UFormField from "@nuxt/ui/components/FormField.vue";
 import UIcon from "@nuxt/ui/components/Icon.vue";
 import UInput from "@nuxt/ui/components/Input.vue";
 import UModal from "@nuxt/ui/components/Modal.vue";
+import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
 import USwitch from "@nuxt/ui/components/Switch.vue";
 import UTextarea from "@nuxt/ui/components/Textarea.vue";
 
 import type { RouterInputs, RouterOutputs } from "#layers/core/app/types/trpc";
 import type { HttpHeader } from "#layers/core/shared/http";
-import { MCPServerParameters, MCPServerParametersSchema } from "#layers/ai/shared/mcp";
+import {
+  hasOAuthClientIssuer,
+  MCPServerOAuthIssuerSchema,
+  MCPServerParameters,
+  MCPServerParametersSchema,
+} from "#layers/ai/shared/mcp";
 import { AiPermissions } from "#layers/ai/shared/rbac";
 import { useFormTest } from "#layers/core/app/composables/form-test";
 import { usePermissions } from "#layers/core/app/composables/permissions";
@@ -58,8 +64,10 @@ const { testing, test } = useFormTest({
 const loaded = await Promise.all([
   props.id ? $trpc.ai.mcpServer.read.query({ id: props.id }) : Promise.resolve(null),
   props.id ? $trpc.ai.mcpServer.listAccess.query({ mcpServerId: props.id }) : Promise.resolve([]),
+  $trpc.ai.mcpServer.readRedirectUri.query(),
 ]).catch(() => null);
 let [mcpServer, currentAccess] = loaded ?? [null, []];
+const redirectUri = loaded?.[2];
 
 if (!props.id && userStore.user) {
   currentAccess = creatorAccess(userStore.user);
@@ -72,21 +80,48 @@ const canModify = computed(() => {
   return canAny([AiPermissions.McpServerUpdateAll, AiPermissions.McpServerUpdateOwn], toOwnerIds(currentAccess));
 });
 
+const MCPServerFormSchema = z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(1000).trim().default(""),
+  url: HttpUrlSchema,
+  headers: HttpHeadersSchema.default([]),
+  stateful: z.boolean().default(false),
+  editors: z.array(z.string()).default([]),
+  users: z.array(z.string()).default([]),
+  ...MCPServerParametersSchema.shape,
+});
+
 const schema = z
-  .object({
-    id: z.uuid().optional(),
-    name: z.string().trim().min(1).max(100),
-    description: z.string().max(1000).trim().default(""),
-    url: HttpUrlSchema,
-    headers: HttpHeadersSchema.default([]),
-    stateful: z.boolean().default(false),
-    editors: z.array(z.string()).default([]),
-    users: z.array(z.string()).default([]),
-  })
-  .extend(MCPServerParametersSchema.shape)
+  .discriminatedUnion("authType", [
+    MCPServerFormSchema.extend({ authType: z.literal("headers") }),
+    MCPServerFormSchema.extend({
+      authType: z.literal("oauth"),
+      oauthClientId: z.string().max(1000).trim().default(""),
+      oauthClientSecret: z.string().max(1000).trim().default(""),
+      oauthIssuer: MCPServerOAuthIssuerSchema.default(""),
+      oauthResourceIndicator: z.boolean().default(true),
+    }).refine(hasOAuthClientIssuer, {
+      path: ["oauthIssuer"],
+      message: i18n.t("ai.pages.studio.mcpServers.form.oauthIssuer.required"),
+    }),
+  ])
   .superRefine((data, ctx) => {
-    if (mcpServer && data.url !== mcpServer.url && data.headers.some((h) => h.value === HTTP_REDACTED_VALUE)) {
-      ctx.addIssue({ code: "custom", path: ["headers"], message: i18n.t("errors.secretRequired") });
+    if (!mcpServer) {
+      return;
+    }
+
+    const message = i18n.t("errors.secretRequired");
+    const urlChanged = data.url !== mcpServer.url;
+    if (urlChanged && data.headers.some((header) => header.value === HTTP_REDACTED_VALUE)) {
+      ctx.addIssue({ code: "custom", path: ["headers"], message });
+    }
+    if (
+      data.authType === "oauth" &&
+      (urlChanged || data.oauthIssuer !== mcpServer.oauthIssuer || data.oauthClientId !== mcpServer.oauthClientId) &&
+      data.oauthClientSecret === HTTP_REDACTED_VALUE
+    ) {
+      ctx.addIssue({ code: "custom", path: ["oauthClientSecret"], message });
     }
   });
 
@@ -96,6 +131,7 @@ const state = reactive<
   Partial<McpServerCreateOrUpdateInput> & {
     id?: string;
     headers: HttpHeader[];
+    oauthResourceIndicator: boolean;
     stateful: boolean;
     editors: string[];
     users: string[];
@@ -106,10 +142,20 @@ const state = reactive<
   description: mcpServer?.description,
   url: mcpServer?.url,
   headers: mcpServer?.headers ?? [],
+  authType: mcpServer?.authType ?? "headers",
+  oauthClientId: mcpServer?.oauthClientId,
+  oauthClientSecret: mcpServer?.oauthClientSecret,
+  oauthIssuer: mcpServer?.oauthIssuer,
+  oauthResourceIndicator: mcpServer?.oauthResourceIndicator ?? true,
   stateful: mcpServer?.stateful ?? false,
   toolCallTimeoutSec: mcpServer?.toolCallTimeoutSec,
   ...toPrincipalIds(currentAccess),
 });
+
+const authTypeOptions = [
+  { value: "headers", label: i18n.t("ai.pages.studio.mcpServers.form.authType.headers") },
+  { value: "oauth", label: i18n.t("ai.pages.studio.mcpServers.form.authType.oauth") },
+];
 
 const advancedSettingsEntries = Object.entries(MCPServerParameters) as [
   keyof typeof MCPServerParameters,
@@ -135,33 +181,12 @@ const onRemoveHeader = (index: number): void => {
 
 const onSubmit = async (event: FormSubmitEvent<Schema>): Promise<void> => {
   try {
-    const access = fromPrincipalIds(event.data);
-
-    if ("id" in event.data && event.data.id) {
-      const result = await $trpc.ai.mcpServer.update.mutate({
-        id: event.data.id,
-        name: event.data.name,
-        description: event.data.description,
-        url: event.data.url,
-        headers: event.data.headers,
-        stateful: event.data.stateful,
-        toolCallTimeoutSec: event.data.toolCallTimeoutSec,
-        access,
-      });
-      mcpServer = result;
-    } else {
-      const result = await $trpc.ai.mcpServer.create.mutate({
-        name: event.data.name,
-        description: event.data.description,
-        url: event.data.url,
-        headers: event.data.headers,
-        stateful: event.data.stateful,
-        toolCallTimeoutSec: event.data.toolCallTimeoutSec,
-        access,
-      });
-      mcpServer = result;
-      state.id = result.id;
-    }
+    const { id, editors, users, ...settings } = event.data;
+    const data = { ...settings, access: fromPrincipalIds({ editors, users }) };
+    mcpServer = id
+      ? await $trpc.ai.mcpServer.update.mutate({ ...data, id })
+      : await $trpc.ai.mcpServer.create.mutate(data);
+    state.id = mcpServer.id;
 
     notify(props.id ? "update" : "create", "success");
     emit("close", { mcpServer });
@@ -179,11 +204,15 @@ const onTestConnection = async (): Promise<void> => {
     return;
   }
 
+  const client = state.authType === "oauth" ? state : undefined;
   await test(
     $trpc.ai.mcpServer.testConnection.mutate({
       id: props.id,
       url: state.url,
       headers: state.headers,
+      authType: state.authType,
+      oauthClientId: client?.oauthClientId,
+      oauthIssuer: client?.oauthIssuer,
     }),
   );
 };
@@ -234,6 +263,62 @@ const onTestConnection = async (): Promise<void> => {
             :placeholder="$t('ai.pages.studio.mcpServers.form.url.placeholder')"
           />
         </UFormField>
+        <UFormField required name="authType" :label="$t('ai.pages.studio.mcpServers.form.authType.label')">
+          <URadioGroup
+            v-model="state.authType"
+            variant="table"
+            :disabled="!canModify"
+            :items="authTypeOptions"
+            orientation="horizontal"
+            :ui="{ item: 'px-2.5 py-1.25' }"
+          />
+        </UFormField>
+        <template v-if="state.authType === 'oauth'">
+          <UFormField
+            name="oauthClientId"
+            :label="$t('ai.pages.studio.mcpServers.form.oauthClientId.label')"
+            :description="$t('ai.pages.studio.mcpServers.form.oauthClientId.hint', { redirectUri })"
+          >
+            <UInput
+              v-model="state.oauthClientId"
+              type="text"
+              class="w-full"
+              autocomplete="off"
+              :disabled="!canModify"
+              :placeholder="$t('ai.pages.studio.mcpServers.form.oauthClientId.placeholder')"
+            />
+          </UFormField>
+          <UFormField name="oauthClientSecret" :label="$t('ai.pages.studio.mcpServers.form.oauthClientSecret.label')">
+            <UInput
+              v-model="state.oauthClientSecret"
+              class="w-full"
+              type="password"
+              autocomplete="off"
+              :disabled="!canModify"
+              :placeholder="$t('ai.pages.studio.mcpServers.form.oauthClientSecret.placeholder')"
+              @input="state.oauthClientSecret === HTTP_REDACTED_VALUE && (state.oauthClientSecret = '')"
+            />
+          </UFormField>
+          <UFormField name="oauthIssuer" :label="$t('ai.pages.studio.mcpServers.form.oauthIssuer.label')">
+            <UInput
+              v-model="state.oauthIssuer"
+              type="url"
+              class="w-full"
+              :disabled="!canModify"
+              :placeholder="$t('ai.pages.studio.mcpServers.form.oauthIssuer.placeholder')"
+            />
+          </UFormField>
+          <UFormField
+            name="oauthResourceIndicator"
+            :label="$t('ai.pages.studio.mcpServers.form.oauthResourceIndicator.label')"
+          >
+            <USwitch
+              v-model="state.oauthResourceIndicator"
+              :disabled="!canModify"
+              :description="$t('ai.pages.studio.mcpServers.form.oauthResourceIndicator.description')"
+            />
+          </UFormField>
+        </template>
         <UFormField name="headers" :label="$t('ai.pages.studio.mcpServers.form.headers.label')">
           <div class="flex flex-col gap-2">
             <UFieldGroup v-for="(header, index) in state.headers" :key="index">

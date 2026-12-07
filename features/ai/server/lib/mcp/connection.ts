@@ -20,6 +20,7 @@ export interface MCPServer {
 }
 
 export interface MCPConnectionOptions extends MCPServer {
+  accessToken?: string | null;
   timeoutMs?: number;
   signal?: AbortSignal;
 }
@@ -37,6 +38,8 @@ export interface MCPToolList {
 export interface MCPConnection {
   listTools: (options?: MCPCallOptions) => Promise<MCPToolList>;
   callTool: (tool: MCPTool, args: Record<string, unknown>, options?: MCPCallOptions) => Promise<MCPCallToolResult>;
+  // A refreshed OAuth token keeps the session of the connection
+  setAccessToken: (accessToken: string | null) => void;
   close: () => Promise<void>;
 }
 

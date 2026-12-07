@@ -4,8 +4,10 @@ import process from "node:process";
 import { clearTimeout, setTimeout } from "node:timers";
 
 import type { MCPToolServer } from "#layers/ai/server/lib/mcp/manager";
+import type { OAuthChallenge } from "#layers/ai/server/lib/mcp/oauth";
 import type { MCPTool } from "#layers/ai/shared/mcp";
 import { AbortError } from "#layers/ai/server/lib/errors";
+import { MCPRequestError } from "#layers/ai/server/lib/mcp/http";
 import { MCPManager } from "#layers/ai/server/lib/mcp/manager";
 import { useLogger } from "#layers/core/server/lib/logger";
 
@@ -27,6 +29,9 @@ interface MCPIPCResponse {
   success: boolean;
   data?: unknown;
   error?: string;
+  // The status and the challenge of a failed MCP request let the worker authorize it again
+  status?: number;
+  challenge?: OAuthChallenge | null;
 }
 
 export class MCPIPCClient {
@@ -46,6 +51,8 @@ export class MCPIPCClient {
         this.pendingRequests.delete(response.requestId);
         if (response.success) {
           pending.resolve(response.data);
+        } else if (response.status !== undefined) {
+          pending.reject(new MCPRequestError(response.error ?? "", response.status, undefined, response.challenge));
         } else {
           pending.reject(new Error(response.error));
         }
@@ -191,6 +198,7 @@ export const setupMCPIPCHandler = (): void => {
           requestId: request.requestId,
           success: false,
           error: error instanceof Error ? error.message : String(error),
+          ...(error instanceof MCPRequestError ? { status: error.status, challenge: error.challenge } : {}),
         } satisfies MCPIPCResponse);
       }
     })();

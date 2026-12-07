@@ -126,6 +126,7 @@ Copy `.env.example` to `.env` and adjust it as needed. These are the main variab
 | Variable                       | Description                                                           | Default                 |
 | ------------------------------ | --------------------------------------------------------------------- | ----------------------- |
 | `NUXT_DATABASE_URL`            | PostgreSQL connection string or PGlite file path                      | `file://./.data/pglite` |
+| `NUXT_ROOT_URL`                | Public URL of the application                                         | `http://localhost:3000` |
 | `NUXT_AUTH_MODE`               | Authentication mode (`single-user`, `oidc` or `proxy`)                | `single-user`           |
 | `NUXT_ENCRYPTION_KEY`          | Encryption key, 32 bytes in base64                                    |                         |
 | `NUXT_ENCRYPTION_PREVIOUS_KEY` | Previous encryption key, used while rotating it                       |                         |

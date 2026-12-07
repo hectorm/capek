@@ -15,6 +15,7 @@ import type {
   LlmProvidersTable,
   McpServerAccessTable,
   McpServersTable,
+  McpServerTokensTable,
   SkillAccessTable,
   SkillsTable,
   TriageSpecialistsTable,
@@ -30,6 +31,7 @@ declare module "#layers/core/shared/schema" {
     aiLlmProviderAccess: LlmProviderAccessTable;
     aiMcpServers: McpServersTable;
     aiMcpServerAccess: McpServerAccessTable;
+    aiMcpServerTokens: McpServerTokensTable;
     aiSkills: SkillsTable;
     aiSkillAccess: SkillAccessTable;
     aiAgents: AgentsTable;

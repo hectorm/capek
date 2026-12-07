@@ -474,6 +474,29 @@ export default () => ({
               label: "URL",
               placeholder: "http://example.com/mcp",
             },
+            authType: {
+              label: "Authorization",
+              headers: "Headers",
+              oauth: "OAuth",
+            },
+            oauthClientId: {
+              label: "Client ID",
+              placeholder: "Enter client ID",
+              hint: 'Client registered with the redirect URI "{redirectUri}"',
+            },
+            oauthClientSecret: {
+              label: "Client secret",
+              placeholder: "Enter client secret",
+            },
+            oauthIssuer: {
+              label: "Authorization server",
+              placeholder: "https://login.example.com",
+              required: "A client ID needs the issuer of its authorization server",
+            },
+            oauthResourceIndicator: {
+              label: "Resource indicator",
+              description: "Identify the MCP server in authorization requests",
+            },
             headers: {
               label: "Custom headers",
               namePlaceholder: "Header name",
@@ -596,6 +619,32 @@ export default () => ({
             },
           },
         },
+        connections: {
+          title: "My connections",
+          description: "MCP servers that agents use on your behalf",
+          tab: "My connections",
+          table: {
+            name: "Name",
+            description: "Description",
+          },
+          actions: {
+            delete: {
+              success: {
+                title: "Success",
+                description: "Connection deleted successfully",
+              },
+              error: {
+                title: "Error",
+                description: "Failed to delete connection",
+              },
+            },
+          },
+          delete: {
+            title: "Delete connection",
+            description: "Confirm the permanent removal of this connection",
+            confirm: 'Are you sure you want to delete the connection "{name}"?',
+          },
+        },
       },
     },
     components: {
@@ -603,6 +652,11 @@ export default () => ({
         label: "Select agent",
       },
       chat: {
+        authorizationPrompt: {
+          title: "Connect {name}",
+          description: "Connect this MCP server so your agents can use it on your behalf",
+          connect: "Connect",
+        },
         renameModal: {
           title: "Rename chat session",
           description: "Enter a new title for this chat session",

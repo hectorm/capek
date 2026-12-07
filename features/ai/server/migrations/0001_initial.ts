@@ -136,6 +136,12 @@ export const up = async (db: Kysely<Database>): Promise<void> => {
     .addColumn("description", sql`text COLLATE ${naturalCs}`, (col) => col.notNull().defaultTo(sql`''`))
     .addColumn("url", sql`text COLLATE "C"`, (col) => col.notNull())
     .addColumn("headers", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("authType", sql`varchar(20) COLLATE ${naturalCs}`, (col) => col.notNull().defaultTo("headers"))
+    .addColumn("oauthClientId", sql`text COLLATE "C"`, (col) => col.notNull().defaultTo(sql`''`))
+    .addColumn("oauthClientSecret", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("oauthIssuer", sql`text COLLATE "C"`, (col) => col.notNull().defaultTo(sql`''`))
+    .addColumn("oauthResourceIndicator", "boolean", (col) => col.notNull().defaultTo(true))
+    .addColumn("oauthRegistration", sql`text COLLATE "C"`)
     .addColumn("stateful", "boolean", (col) => col.defaultTo(sql`false`).notNull())
     .addColumn("toolCallTimeoutSec", "integer")
     .addColumn("cachedTools", "jsonb", (col) => col.defaultTo(sql`'[]'::jsonb`).notNull())
@@ -147,6 +153,51 @@ export const up = async (db: Kysely<Database>): Promise<void> => {
   ////////////////////////////////
 
   await createAccessTable(db, McpServerResource);
+
+  ////////////////////////////////
+
+  await db.schema
+    .alterTable("public.aiMcpServers")
+    .addCheckConstraint("ai_mcp_servers_auth_type_check", sql`auth_type IN ('headers', 'oauth')`)
+    .execute();
+
+  // A client registered in advance belongs to the authorization server that issued it
+  await db.schema
+    .alterTable("public.aiMcpServers")
+    .addCheckConstraint("ai_mcp_servers_oauth_issuer_check", sql`oauth_client_id = '' OR oauth_issuer <> ''`)
+    .execute();
+
+  ////////////////////////////////
+
+  await db.schema
+    .createTable("public.aiMcpServerTokens")
+    .addColumn("id", "uuid", (col) => col.primaryKey().defaultTo(sql`gen_random_uuid()`))
+    .addColumn("mcpServerId", "uuid", (col) => col.references("public.aiMcpServers.id").onDelete("cascade").notNull())
+    .addColumn("userId", "uuid", (col) => col.references("public.users.id").onDelete("cascade").notNull())
+    .addColumn("serverUrl", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("issuer", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("clientId", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("resource", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("scope", sql`text COLLATE "C"`, (col) => col.notNull().defaultTo(sql`''`))
+    .addColumn("accessToken", sql`text COLLATE "C"`, (col) => col.notNull())
+    .addColumn("refreshToken", sql`text COLLATE "C"`)
+    .addColumn("expiresAt", "timestamptz")
+    .addColumn("createdAt", "timestamptz", (col) => col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull())
+    .addColumn("updatedAt", "timestamptz", (col) => col.defaultTo(sql`CURRENT_TIMESTAMP`).notNull())
+    .execute();
+
+  await db.schema
+    .createIndex("aiMcpServerTokensUniqueUserServer")
+    .on("public.aiMcpServerTokens")
+    .columns(["userId", "mcpServerId"])
+    .unique()
+    .execute();
+
+  await db.schema
+    .createIndex("aiMcpServerTokensMcpServerIdIdx")
+    .on("public.aiMcpServerTokens")
+    .column("mcpServerId")
+    .execute();
 
   ////////////////////////////////
 
