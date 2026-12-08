@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { NuxtConfig, RuntimeConfigSchema } from "nuxt/schema";
 import { addTemplate, defineNuxtModule, getLayerDirectories } from "nuxt/kit";
 
 import type { FeatureIntegration } from "./integrations.ts";
@@ -14,7 +15,7 @@ interface Feature extends FeatureNode {
   // Name given in the `$meta` option of the layer
   metaName: unknown;
   integrations: Record<string, FeatureIntegration>;
-  runtimeConfig: Record<string, unknown>;
+  runtimeConfig: NonNullable<NuxtConfig["runtimeConfig"]>;
   localeFiles: string[];
 }
 
@@ -28,6 +29,11 @@ interface Module {
   feature: string;
   binding: string;
   from: string;
+}
+
+// Part of a JSON Schema that describes the properties of an object
+interface JsonSchema {
+  properties?: Record<string, JsonSchema>;
 }
 
 // Generated #features registries list dependencies before their dependents
@@ -193,8 +199,8 @@ const checkFeatureNames = async (rootDir: string, features: readonly Feature[]):
       return [name, `studio/${name}`, `settings/${name}`].some((directory) => path.startsWith(`${directory}/`));
     });
 
-    const publicConfig = (runtimeConfig.public ?? {}) as Record<string, unknown>;
-    for (const key of [...Object.keys(runtimeConfig), ...Object.keys(publicConfig)]) {
+    const { properties = {} } = runtimeConfigJsonSchema(runtimeConfig);
+    for (const key of [...Object.keys(properties), ...Object.keys(properties.public?.properties ?? {})]) {
       if (key !== name && key !== "public") {
         errors.push(`runtimeConfig.${key} (${name})`);
       }
@@ -215,4 +221,18 @@ const checkFeatureNames = async (rootDir: string, features: readonly Feature[]):
   if (errors.length > 0) {
     throw new Error(`Names outside core must start with the name of their feature: ${errors.join(", ")}`);
   }
+};
+
+// JSON Schema describes both the plain values and the schemas that runtime config mixes at any level
+const runtimeConfigJsonSchema = (value: unknown): JsonSchema => {
+  if (typeof value !== "object" || value === null) {
+    return {};
+  }
+  if ("~standard" in value) {
+    return (value as RuntimeConfigSchema)["~standard"].jsonSchema.input({ target: "draft-2020-12" });
+  }
+
+  return {
+    properties: Object.fromEntries(Object.entries(value).map(([key, child]) => [key, runtimeConfigJsonSchema(child)])),
+  };
 };

@@ -64,7 +64,7 @@ const schema = z.object({
     .string()
     .trim()
     .refine((value) => !props.requireName || value === props.name, {
-      message: i18n.t("components.confirmDeleteModal.form.name.mismatch"),
+      error: i18n.t("components.confirmDeleteModal.form.name.mismatch"),
     }),
 });
 

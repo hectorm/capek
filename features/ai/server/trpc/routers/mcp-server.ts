@@ -153,7 +153,7 @@ export const mcpServerRouter = createTRPCRouter({
           access: ResourceAccessSchema.optional(),
         })
         .extend(MCPServerParametersSchema.shape)
-        .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
+        .refine(hasOAuthClientIssuer, { error: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
     )
     .mutation(async ({ ctx, input }) => {
       return withUserTransaction(ctx.user, async (trx) => {
@@ -408,7 +408,7 @@ export const mcpServerRouter = createTRPCRouter({
           oauthClientId: z.string().max(1000).trim().default(""),
           oauthIssuer: MCPServerOAuthIssuerSchema.default(""),
         })
-        .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
+        .refine(hasOAuthClientIssuer, { error: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] }),
     )
     .mutation(async ({ ctx, input }) => {
       const { id } = input;

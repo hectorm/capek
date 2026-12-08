@@ -1,11 +1,10 @@
 import { once } from "node:events";
-import { createServer, request } from "node:http";
-import { PassThrough } from "node:stream";
-import type { IncomingMessage } from "node:http";
+import { createServer, IncomingMessage, request, ServerResponse } from "node:http";
+import { Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 
 import type { H3Event } from "h3";
-import { createApp, eventHandler, toNodeListener } from "h3";
+import { createApp, createEvent, eventHandler, toNodeListener } from "h3";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,8 +15,11 @@ import {
   startBodyDeadline,
 } from "#layers/core/server/lib/request-body";
 
-const eventAt = (path: string): H3Event => ({ path }) as H3Event;
-const eventOf = (body: PassThrough): H3Event => ({ node: { req: body } }) as unknown as H3Event;
+const createRequestEvent = (path: string): H3Event => {
+  const incoming = new IncomingMessage(new Socket());
+  incoming.url = path;
+  return createEvent(incoming, new ServerResponse(incoming));
+};
 
 describe("request body limit", () => {
   const limits = collectBodyLimits([
@@ -33,15 +35,15 @@ describe("request body limit", () => {
   ]);
 
   it("is the default one for the routes without a valid limit of their own", async () => {
-    await expect(resolveBodyLimit(limits, eventAt("/api/trpc/user.read"))).resolves.toBe(DEFAULT_BODY_LIMIT);
-    await expect(resolveBodyLimit(limits, eventAt("/api/files/upload/"))).resolves.toBe(DEFAULT_BODY_LIMIT);
-    await expect(resolveBodyLimit(limits, eventAt("/api/files/restore"))).resolves.toBe(DEFAULT_BODY_LIMIT);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/trpc/user.read"))).resolves.toBe(DEFAULT_BODY_LIMIT);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/files/upload/"))).resolves.toBe(DEFAULT_BODY_LIMIT);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/files/restore"))).resolves.toBe(DEFAULT_BODY_LIMIT);
   });
 
   it("is the one that a feature sets for its route", async () => {
-    await expect(resolveBodyLimit(limits, eventAt("/api/files/upload"))).resolves.toBe(100);
-    await expect(resolveBodyLimit(limits, eventAt("/api/files/upload?overwrite=1"))).resolves.toBe(100);
-    await expect(resolveBodyLimit(limits, eventAt("/api/files/import"))).resolves.toBe(200);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/files/upload"))).resolves.toBe(100);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/files/upload?overwrite=1"))).resolves.toBe(100);
+    await expect(resolveBodyLimit(limits, createRequestEvent("/api/files/import"))).resolves.toBe(200);
   });
 
   it("is only set by a feature for its own routes", () => {
@@ -108,13 +110,14 @@ describe("upload bodies", () => {
 
   it("times out only while waiting for the next bytes", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const body = new PassThrough();
-    const reader = readUploadBody(eventOf(body))[Symbol.asyncIterator]();
+    const event = createRequestEvent("/upload");
+    const body = event.node.req;
+    const reader = readUploadBody(event)[Symbol.asyncIterator]();
     try {
       for (const value of ["one", "two"]) {
         const reading = reader.next();
         await vi.advanceTimersByTimeAsync(240_000);
-        body.write(value);
+        body.push(Buffer.from(value));
         expect(String((await reading).value)).toBe(value);
         await vi.advanceTimersByTimeAsync(360_000);
         expect(body.destroyed).toBe(false);

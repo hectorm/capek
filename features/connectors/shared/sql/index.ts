@@ -61,7 +61,7 @@ export const defineSqlConnectorType = <S extends z.ZodType<{ authType: string }>
 });
 
 const ConnectionUrlSchema = z.url().refine((value) => !URL.parse(value)?.password, {
-  message: "The password of the connection string has to be entered in its own field",
+  error: "The password of the connection string has to be entered in its own field",
 });
 
 const UrlConnectorConfigSchema = z.discriminatedUnion("authType", [

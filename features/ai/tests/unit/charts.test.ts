@@ -1,15 +1,26 @@
 import type { Kysely } from "kysely";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { ToolPart } from "#layers/ai/shared/tools";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { Database } from "#layers/core/shared/schema";
 import { AI_CHART_TOOL, aiChartsToolProvider } from "#layers/ai/server/lib/charts";
+import { closeDb, createTestDb } from "#layers/core/tests/unit/helpers/db";
+
+let db: Kysely<Database>;
 
 const user = { id: crypto.randomUUID() } as AuthUser;
 
+beforeAll(async () => {
+  db = await createTestDb();
+});
+
+afterAll(async () => {
+  await closeDb();
+});
+
 const chart = async (option: unknown, show?: (part: ToolPart) => void): Promise<string> => {
-  const { tools } = await aiChartsToolProvider.load({} as Kysely<Database>, []);
+  const { tools } = await aiChartsToolProvider.load(db, []);
   const tool = tools.find((candidate) => candidate.name === AI_CHART_TOOL);
   if (!tool) {
     throw new Error("Chart tool not found");

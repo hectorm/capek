@@ -103,7 +103,7 @@ const schema = z
       oauthResourceIndicator: z.boolean().default(true),
     }).refine(hasOAuthClientIssuer, {
       path: ["oauthIssuer"],
-      message: i18n.t("ai.pages.studio.mcpServers.form.oauthIssuer.required"),
+      error: i18n.t("ai.pages.studio.mcpServers.form.oauthIssuer.required"),
     }),
   ])
   .superRefine((data, ctx) => {

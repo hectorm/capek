@@ -23,6 +23,7 @@ export default defineNuxtConfig({
     httpUserAgent: `${pkg.name}/${pkg.version}`,
   },
   typescript: {
+    typeCheck: "dev",
     tsConfig: {
       compilerOptions: {
         strict: true,
@@ -73,6 +74,8 @@ export default defineNuxtConfig({
     },
   },
   experimental: {
+    staticRoutes: true,
+    early404: false,
     typescriptPlugin: true,
   },
   telemetry: false,

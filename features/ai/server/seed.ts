@@ -46,7 +46,7 @@ const SeedMCPServerSchema = z
     access: SeedAccessSchema,
   })
   .extend(MCPServerParametersSchema.shape)
-  .refine(hasOAuthClientIssuer, { message: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] });
+  .refine(hasOAuthClientIssuer, { error: MCP_CLIENT_ISSUER_MESSAGE, path: ["oauthIssuer"] });
 
 const SeedSkillSchema = z.object({
   name: z.string().trim().min(1).max(100),

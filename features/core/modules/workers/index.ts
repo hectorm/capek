@@ -72,7 +72,9 @@ export default defineNuxtModule({
     };
 
     nuxt.hook("nitro:config", (config) => {
-      config.rollupConfig = { ...config.rollupConfig, plugins: [workerThreadsPlugin, config.rollupConfig?.plugins] };
+      config.rollupConfig ??= {};
+      config.rollupConfig.plugins ??= [];
+      config.rollupConfig.plugins.unshift(workerThreadsPlugin);
     });
   },
 });

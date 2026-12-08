@@ -129,10 +129,8 @@ export default defineNuxtConfig({
   },
   nitro: {
     imports: {
-      // TODO: remove when "@nuxtjs/i18n" and "trpc-nuxt" stop importing Nitro helpers from "#imports"
-      // https://github.com/nuxt-modules/i18n/issues/4175
+      // trpc-nuxt imports its server helpers from "#imports"
       imports: [
-        { name: "useRuntimeConfig", from: "nitropack/runtime" },
         { name: "eventHandler", from: "h3" },
         { name: "getRequestURL", from: "h3" },
         { name: "getRequestWebStream", from: "h3" },

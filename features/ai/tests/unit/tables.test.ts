@@ -1,16 +1,27 @@
 import type { Kysely } from "kysely";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { ToolPart } from "#layers/ai/shared/tools";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { Database } from "#layers/core/shared/schema";
 import { compareCells, toCsv } from "#layers/ai/app/utils/table";
 import { AI_TABLE_TOOL, aiTablesToolProvider } from "#layers/ai/server/lib/tables";
+import { closeDb, createTestDb } from "#layers/core/tests/unit/helpers/db";
+
+let db: Kysely<Database>;
 
 const user = { id: crypto.randomUUID() } as AuthUser;
 
+beforeAll(async () => {
+  db = await createTestDb();
+});
+
+afterAll(async () => {
+  await closeDb();
+});
+
 const table = async (args: Record<string, unknown>, show?: (part: ToolPart) => void): Promise<string> => {
-  const { tools } = await aiTablesToolProvider.load({} as Kysely<Database>, []);
+  const { tools } = await aiTablesToolProvider.load(db, []);
   const tool = tools.find((candidate) => candidate.name === AI_TABLE_TOOL);
   if (!tool) {
     throw new Error("Table tool not found");
