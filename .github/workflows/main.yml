@@ -36,7 +36,7 @@ jobs:
             tests: "test:unit test:chromium"
     services:
       postgres:
-        image: "docker.io/postgres:18-alpine"
+        image: "docker.io/postgres:19-alpine"
         env:
           POSTGRES_HOST_AUTH_METHOD: "trust"
         ports: ["5432:5432"]
@@ -51,7 +51,7 @@ jobs:
       - name: "Setup pnpm"
         run: "corepack enable && corepack install"
       - name: "Setup Node.js"
-        uses: "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"
+        uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
         with:
           node-version: "lts/*"
           cache: "pnpm"
