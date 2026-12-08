@@ -15,7 +15,7 @@ const featurePaths = (...paths: string[]): string[] => {
 export default defineNuxtConfig({
   extends: enabledFeatures.map((name) => `./features/${name}`),
   srcDir: "app/",
-  compatibilityDate: "2026-11-10",
+  compatibilityDate: "2026-12-08",
   future: {
     compatibilityVersion: 5,
   },
