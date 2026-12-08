@@ -51,6 +51,7 @@ closer to what you are writing, copy that one.
 | An `rbac`, `rls` or `routers` test   | `features/core/tests/unit/`                                   |
 | An integration spec                  | `features/core/tests/integration/settings.spec.ts`            |
 | A helper of integration specs        | `features/core/tests/integration/groups.ts`                   |
+| Runtime configuration                | `features/core/nuxt.config.ts`                                |
 | A feature README                     | `features/core/README.md`                                     |
 
 ## Files
@@ -159,7 +160,8 @@ A function starts with a verb. A function that only builds a value can take its 
 
 ### Configuration
 
-- Read configuration from `runtimeConfig.<feature>` and validate it in a startup plugin that logs and exits.
+- Declare configuration in `runtimeConfig.<feature>` as a zod schema with a default for each value.
+- Check what the schema cannot express, such as dependent values, in a startup plugin that logs and exits.
 - Document each variable in the feature README and add the main ones to `.env.example`.
 - Do not copy server configuration to `public`.
 

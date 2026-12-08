@@ -12,16 +12,11 @@ import { useSessions } from "#layers/core/server/lib/authn/sessions";
 import { getOrCreateUserFromProxy, syncUserGroups, syncUserRoles } from "#layers/core/server/lib/authn/sync";
 import { useDb } from "#layers/core/server/lib/database";
 import { useLogger } from "#layers/core/server/lib/logger";
+import { AuthModes } from "#layers/core/shared/authn";
 import { Roles } from "#layers/core/shared/rbac";
 
 const config = useRuntimeConfig();
 const logger = useLogger();
-
-export const AuthModes = {
-  OIDC: "oidc",
-  Proxy: "proxy",
-  SingleUser: "single-user",
-} as const;
 
 interface AuthStrategy {
   getUserFromEvent: (event: H3Event) => Promise<AuthUser | null>;
@@ -211,7 +206,5 @@ export const getAuthStrategy = (): AuthStrategy => {
       return new OIDCStrategy();
     case AuthModes.Proxy:
       return new ProxyStrategy();
-    default:
-      throw new Error(`Invalid auth mode: ${config.authMode}`);
   }
 };

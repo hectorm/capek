@@ -12,8 +12,8 @@ import { useRuntimeConfig } from "nitropack/runtime/config";
 import { runUserSyncHooks } from "#layers/core/server/lib/authn/hooks";
 import { useOIDC } from "#layers/core/server/lib/authn/oidc";
 import { useSessions } from "#layers/core/server/lib/authn/sessions";
-import { AuthModes } from "#layers/core/server/lib/authn/strategies";
 import { getOrCreateUserFromOIDC, syncUserGroups, syncUserRoles } from "#layers/core/server/lib/authn/sync";
+import { AuthModes } from "#layers/core/shared/authn";
 
 const config = useRuntimeConfig();
 

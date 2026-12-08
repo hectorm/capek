@@ -1,4 +1,7 @@
 import { defineNuxtConfig } from "nuxt/config";
+import { z } from "zod/v4";
+
+import { AuthModes } from "./shared/authn.ts";
 
 export default defineNuxtConfig({
   $meta: {
@@ -154,75 +157,75 @@ export default defineNuxtConfig({
     enforceModuleCompatibility: true,
   },
   runtimeConfig: {
-    databaseUrl: "file://./.data/pglite",
-    databaseMaxConnections: 10,
-    rootUrl: "http://localhost:3000",
-    authMode: "single-user",
-    singleUser: {
-      username: "admin",
-      fullname: "Admin",
-      email: "admin@localhost",
-    },
-    oidc: {
-      issuer: "",
-      discoveryCacheDurationSec: 60 * 60, // 1 hour
-      authorizationEndpoint: "",
-      tokenEndpoint: "",
-      userinfoEndpoint: "",
-      endSessionEndpoint: "",
-      jwksUri: "",
-      clientId: "",
-      clientSecret: "",
-      scopes: "openid profile email",
-      prompt: "select_account",
-      usernameAttributePath: "preferred_username || email",
-      fullnameAttributePath: "name || preferred_username",
-      emailAttributePath: "email",
-      emailVerifiedAttributePath: "email_verified || xms_edov",
-      pictureAttributePath: "picture",
-      rolesAttributePath: "(type(roles) == 'array' && roles) || `[\"member\"]`",
-      groupsAttributePath: "(type(groups) == 'array' && groups) || `[]`",
-      allowedPath: "email_verified == `true` || xms_edov == `true`",
-      syncRoles: true,
-      syncGroups: true,
-      codeVerifierCookieName: "oidc_code_verifier",
-      stateCookieName: "oidc_state",
-      nonceCookieName: "oidc_nonce",
-    },
-    proxy: {
-      secret: "",
-      secretHeader: "X-Proxy-Secret",
-      headerUsername: "X-Forwarded-User",
-      headerFullname: "X-Forwarded-Preferred-Username",
-      headerEmail: "X-Forwarded-Email",
-      headerPicture: "X-Forwarded-Picture",
-      headerRoles: "X-Forwarded-Roles",
-      headerGroups: "X-Forwarded-Groups",
-      syncRoles: false,
-      syncGroups: false,
-      cacheTtlSec: 30,
-    },
-    session: {
-      cookieName: "session",
-      durationSec: 7 * 24 * 60 * 60, // 7 days
-      maxDurationSec: 30 * 24 * 60 * 60, // 30 days
-    },
-    encryption: {
-      key: "",
-      previousKey: "",
-    },
-    branding: {
-      name: "Capek",
-      logo: "",
-      icon: "",
-      primaryColor: "sky",
-      neutralColor: "zinc",
-      radius: "0.125",
-    },
-    seed: {
-      config: "",
-    },
-    allowedPrivateHosts: "",
-    logLevel: "info",
+    databaseUrl: z.string().default("file://./.data/pglite"),
+    databaseMaxConnections: z.int().default(10),
+    rootUrl: z.string().default("http://localhost:3000"),
+    authMode: z.enum(AuthModes).default(AuthModes.SingleUser),
+    singleUser: z.object({
+      username: z.string().default("admin"),
+      fullname: z.string().default("Admin"),
+      email: z.string().default("admin@localhost"),
+    }),
+    oidc: z.object({
+      issuer: z.string().default(""),
+      discoveryCacheDurationSec: z.number().default(60 * 60), // 1 hour
+      authorizationEndpoint: z.string().default(""),
+      tokenEndpoint: z.string().default(""),
+      userinfoEndpoint: z.string().default(""),
+      endSessionEndpoint: z.string().default(""),
+      jwksUri: z.string().default(""),
+      clientId: z.string().default(""),
+      clientSecret: z.string().default(""),
+      scopes: z.string().default("openid profile email"),
+      prompt: z.string().default("select_account"),
+      usernameAttributePath: z.string().default("preferred_username || email"),
+      fullnameAttributePath: z.string().default("name || preferred_username"),
+      emailAttributePath: z.string().default("email"),
+      emailVerifiedAttributePath: z.string().default("email_verified || xms_edov"),
+      pictureAttributePath: z.string().default("picture"),
+      rolesAttributePath: z.string().default("(type(roles) == 'array' && roles) || `[\"member\"]`"),
+      groupsAttributePath: z.string().default("(type(groups) == 'array' && groups) || `[]`"),
+      allowedPath: z.string().default("email_verified == `true` || xms_edov == `true`"),
+      syncRoles: z.boolean().default(true),
+      syncGroups: z.boolean().default(true),
+      codeVerifierCookieName: z.string().default("oidc_code_verifier"),
+      stateCookieName: z.string().default("oidc_state"),
+      nonceCookieName: z.string().default("oidc_nonce"),
+    }),
+    proxy: z.object({
+      secret: z.string().default(""),
+      secretHeader: z.string().default("X-Proxy-Secret"),
+      headerUsername: z.string().default("X-Forwarded-User"),
+      headerFullname: z.string().default("X-Forwarded-Preferred-Username"),
+      headerEmail: z.string().default("X-Forwarded-Email"),
+      headerPicture: z.string().default("X-Forwarded-Picture"),
+      headerRoles: z.string().default("X-Forwarded-Roles"),
+      headerGroups: z.string().default("X-Forwarded-Groups"),
+      syncRoles: z.boolean().default(false),
+      syncGroups: z.boolean().default(false),
+      cacheTtlSec: z.number().default(30),
+    }),
+    session: z.object({
+      cookieName: z.string().default("session"),
+      durationSec: z.number().default(7 * 24 * 60 * 60), // 7 days
+      maxDurationSec: z.number().default(30 * 24 * 60 * 60), // 30 days
+    }),
+    encryption: z.object({
+      key: z.string().default(""),
+      previousKey: z.string().default(""),
+    }),
+    branding: z.object({
+      name: z.string().default("Capek"),
+      logo: z.string().default(""),
+      icon: z.string().default(""),
+      primaryColor: z.string().default("sky"),
+      neutralColor: z.string().default("zinc"),
+      radius: z.string().default("0.125"),
+    }),
+    seed: z.object({
+      config: z.string().default(""),
+    }),
+    allowedPrivateHosts: z.string().default(""),
+    logLevel: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   },
 });

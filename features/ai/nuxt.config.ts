@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defineNuxtConfig } from "nuxt/config";
+import { z } from "zod/v4";
 
 export default defineNuxtConfig({
   $meta: {
@@ -55,8 +56,8 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
-    ai: {
-      quickChats: "",
-    },
+    ai: z.object({
+      quickChats: z.string().default(""),
+    }),
   },
 });

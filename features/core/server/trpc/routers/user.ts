@@ -7,7 +7,6 @@ import { z } from "zod/v4";
 import type { AuthUser } from "#layers/core/server/lib/authn/strategies";
 import type { Database } from "#layers/core/shared/schema";
 import { userPicturePath } from "#layers/core/server/lib/authn/picture";
-import { AuthModes } from "#layers/core/server/lib/authn/strategies";
 import { syncUserGroups, syncUserRoles } from "#layers/core/server/lib/authn/sync";
 import { withResourceTransaction, withUserTransaction } from "#layers/core/server/lib/database";
 import { isForeignKeyViolation, isRLSViolation, isUniqueViolation } from "#layers/core/server/lib/database/errors";
@@ -18,6 +17,7 @@ import {
   SearchTermsSchema,
 } from "#layers/core/server/lib/database/pagination";
 import { authorizedProcedure, createTRPCRouter, publicProcedure } from "#layers/core/server/trpc/init";
+import { AuthModes } from "#layers/core/shared/authn";
 import { CorePermissions } from "#layers/core/shared/rbac";
 
 const config = useRuntimeConfig();

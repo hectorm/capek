@@ -1,6 +1,7 @@
 import process from "node:process";
 
 import { defineNuxtConfig } from "nuxt/config";
+import { z } from "zod/v4";
 
 import { findEnabledFeatures } from "./features/core/modules/features/selection.ts";
 import pkg from "./package.json" with { type: "json" };
@@ -20,7 +21,7 @@ export default defineNuxtConfig({
   },
   modules: ["@nuxt/devtools", "@nuxt/eslint"],
   runtimeConfig: {
-    httpUserAgent: `${pkg.name}/${pkg.version}`,
+    httpUserAgent: z.string().default(`${pkg.name}/${pkg.version}`),
   },
   typescript: {
     typeCheck: "dev",

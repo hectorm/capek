@@ -5,8 +5,8 @@ import { z } from "zod/v4";
 
 import { useOIDC } from "#layers/core/server/lib/authn/oidc";
 import { useSessions } from "#layers/core/server/lib/authn/sessions";
-import { AuthModes } from "#layers/core/server/lib/authn/strategies";
 import { useDb } from "#layers/core/server/lib/database";
+import { AuthModes } from "#layers/core/shared/authn";
 
 const config = useRuntimeConfig();
 

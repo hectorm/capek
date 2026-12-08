@@ -3,7 +3,7 @@ import { useRuntimeConfig } from "nitropack/runtime/config";
 
 import { useOIDC } from "#layers/core/server/lib/authn/oidc";
 import { useSessions } from "#layers/core/server/lib/authn/sessions";
-import { AuthModes } from "#layers/core/server/lib/authn/strategies";
+import { AuthModes } from "#layers/core/shared/authn";
 
 const config = useRuntimeConfig();
 

@@ -6,13 +6,13 @@ import { defineTask } from "nitropack/runtime/task";
 import yaml from "yaml";
 import { z } from "zod/v4";
 
-import { AuthModes } from "#layers/core/server/lib/authn/strategies";
 import { syncRolePermissions } from "#layers/core/server/lib/authn/sync";
 import { useDb } from "#layers/core/server/lib/database";
 import { getServerFeatures } from "#layers/core/server/lib/features";
 import { assertFeaturePrefix } from "#layers/core/server/lib/features/define";
 import { useLogger } from "#layers/core/server/lib/logger";
 import { runSeeds } from "#layers/core/server/lib/seed";
+import { AuthModes } from "#layers/core/shared/authn";
 import { Roles } from "#layers/core/shared/rbac";
 
 const config = useRuntimeConfig();
