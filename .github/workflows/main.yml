@@ -36,7 +36,7 @@ jobs:
             tests: "test:unit test:chromium"
     services:
       postgres:
-        image: "docker.io/postgres:19-alpine"
+        image: "docker.io/postgres:18-alpine"
         env:
           POSTGRES_HOST_AUTH_METHOD: "trust"
         ports: ["5432:5432"]

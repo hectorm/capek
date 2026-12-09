@@ -49,7 +49,7 @@
   "dependencies": {
     "@azure/identity": "~4.14.1",
     "@clickhouse/client": "~1.25.0",
-    "@electric-sql/pglite": "~0.6.1",
+    "@electric-sql/pglite": "~0.5.17",
     "@iconify-json/lucide": "~1.2.163",
     "@iconify-json/simple-icons": "~1.2.105",
     "@jitl/quickjs-wasmfile-release-asyncify": "~0.31.0",
@@ -96,7 +96,7 @@
     "zod": "~4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite-socket": "~0.3.1",
+    "@electric-sql/pglite-socket": "~0.2.20",
     "@eslint/js": "~10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "~4.7.1",
     "@nuxt/devtools": "~3.4.4",
